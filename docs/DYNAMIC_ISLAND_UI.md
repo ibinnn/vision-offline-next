@@ -26,7 +26,8 @@ File: `app/src/main/java/com/visionoffline/next/ui/island/DynamicIslandOverlaySe
 - Mengamati `NotificationEventStore`, menampilkan notifikasi aktif terbaru, dan memperbarui isi saat notifikasi masuk/dihapus.
 - Pill dapat diketuk untuk memperluas/meringkas teks.
 - Lebar dibatasi agar tidak memenuhi layar pada perangkat kecil.
-- Tampilan memakai posisi atas tengah dan mode cutout short-edges pada Android 9+.
+- Tampilan memakai mode cutout short-edges pada Android 9+. Pada perangkat yang mengekspos `DisplayCutout`, posisi vertikal dikalibrasi dari bounding rectangle kamera yang paling dekat dengan sumbu tengah layar; bila data cutout tidak tersedia, posisi aman awal tetap digunakan.
+- Lebar minimum pill ditetapkan agar bentuk island tetap terbaca saat notifikasi hanya berisi judul pendek.
 
 Ini adalah milestone overlay fungsional dasar, belum replika penuh dari Dynamic Island referensi. Service saat ini dimulai secara eksplisit dari Activity dan memakai `START_NOT_STICKY`; ketahanan saat sistem menghentikan proses, posisi presisi di berbagai cutout, dan kebijakan foreground-service perlu diuji sebelum dibuat persisten.
 
@@ -34,7 +35,7 @@ Ini adalah milestone overlay fungsional dasar, belum replika penuh dari Dynamic 
 
 1. Build Gradle dan periksa kompatibilitas API.
 2. Uji izin overlay dan tampilan pada perangkat fisik, termasuk POCO/HyperOS.
-3. Kalibrasi posisi berdasarkan inset/status bar dan cutout, bukan asumsi ukuran layar.
+3. Validasi kalibrasi posisi terhadap kamera fisik pada POCO/HyperOS; implementasi kini membaca bounding rectangle cutout, tetapi variasi vendor tetap perlu diuji langsung.
 4. Ganti tampilan placeholder dengan komponen visual island yang lebih kaya setelah perilaku window stabil.
 5. Tambahkan daftar aplikasi yang diblokir dan deduplikasi signature.
 6. Implementasikan panggilan, alarm, media, ongoing/live, OTP, dan inline reply melalui jalur terpisah yang diverifikasi.

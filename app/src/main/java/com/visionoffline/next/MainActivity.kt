@@ -144,7 +144,8 @@ class MainActivity : ComponentActivity() {
         val accessibilityComponent = ComponentName(this, DynamicIslandOverlayService::class.java).flattenToString()
         accessibilityEnabled = enabledAccessibility.split(':').any { it.equals(accessibilityComponent, ignoreCase = true) }
         val onboarding = getSharedPreferences("onboarding", MODE_PRIVATE)
-        if (!accessibilityEnabled && !onboarding.getBoolean("accessibility_guide_seen", false)) showAccessibilityGuide = true
+        if (accessibilityEnabled) showAccessibilityGuide = false
+        else if (!onboarding.getBoolean("accessibility_guide_seen", false)) showAccessibilityGuide = true
         notificationsEnabled = NotificationPreferences.isEnabled(this)
         canDrawOverlays = Settings.canDrawOverlays(this)
         blockedPackages = getSharedPreferences("vision_notification_preferences", MODE_PRIVATE)
@@ -300,6 +301,7 @@ private fun VisionOfflineApp(
                     DashboardLayoutSettings(selected = dashboardTiles, onSelected = onDashboardTileChange)
                 }
 
+                    SettingsGroup("Notifikasi", "Izin notifikasi dan tampilan") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -345,7 +347,9 @@ private fun VisionOfflineApp(
                             )
                         }
                     }
+                    }
 
+                    SettingsGroup("Dynamic Island", "Aktifkan dan kelola layanan overlay") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -362,7 +366,9 @@ private fun VisionOfflineApp(
                             ) { Text("Buka pengaturan Aksesibilitas") }
                         }
                     }
+                    }
 
+                    SettingsGroup("Filter aplikasi", "Pilih aplikasi yang boleh tampil") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -400,8 +406,9 @@ private fun VisionOfflineApp(
                             }
                         }
                     }
+                    }
 
-
+                    SettingsGroup("Izin tambahan", "Restricted Settings Android") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Restricted Settings", style = MaterialTheme.typography.titleMedium)
@@ -409,8 +416,9 @@ private fun VisionOfflineApp(
                             Button(onClick = onOpenRestrictedSettings, modifier = Modifier.fillMaxWidth()) { Text("Buka info aplikasi") }
                         }
                     }
+                    }
 
-                    Text("Pratinjau dalam aplikasi", style = MaterialTheme.typography.headlineSmall)
+Text("Pratinjau dalam aplikasi", style = MaterialTheme.typography.headlineSmall)
                     DynamicIslandHost()
                     Text(
                         "Dibangun ulang dengan Kotlin tanpa iklan dan tanpa sistem pembayaran.",

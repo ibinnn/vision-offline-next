@@ -19,13 +19,16 @@ Pemeriksaan `NotifService.smali` dan pemanggilan preferensi di `Prefs.smali` men
 - `NotificationEvent` menormalkan key, package, judul, teks, kategori, waktu, dan status ongoing.
 - `NotificationEventStore` menyimpan snapshot aktif hanya di memori proses dan menyediakan observer untuk lapisan UI.
 - `NotificationPreferences` menyediakan sakelar global dan daftar paket yang diblokir, disimpan lokal di SharedPreferences.
+- UI utama kini memeriksa status akses Notification Listener dari pengaturan aman Android dan memperbarui status saat Activity kembali aktif.
+- Pengguna dapat membuka halaman pengaturan akses notifikasi Android dari aplikasi.
+- Sakelar global di UI terhubung langsung ke `NotificationPreferences`; menonaktifkannya menghentikan event yang lolos filter.
 - Notifikasi terbaru yang diperbarui dipindahkan ke posisi terakhir agar pemilihan notifikasi terbaru tetap benar.
 - Isi pesan tidak ditulis ke log dan tidak disimpan permanen.
 - Listener tidak menghapus notifikasi dari sistem dan belum mengakses action atau inline reply.
 
 ## Batasan yang masih terbuka
 
-1. Implementasikan UI pengaturan untuk sakelar notifikasi dan daftar aplikasi yang diblokir.
+1. Tambahkan UI daftar aplikasi yang diblokir.
 2. Implementasikan deduplikasi signature sesuai perilaku sumber.
 3. Sambungkan event store ke overlay Dynamic Island di atas aplikasi lain.
 4. Implementasikan deteksi panggilan, alarm, OTP, serta ongoing/live notification.

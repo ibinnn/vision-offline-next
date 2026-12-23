@@ -227,7 +227,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - headerDownX
                     val dy = event.rawY - headerDownY
-                    if (!replyMode && currentEvent != null && !isMediaSessionActive() &&
+                    if (!replyMode && currentEvent != null &&
                         kotlin.math.abs(dx) > dp(12) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) {
                         headerSwipeStarted = true
                         view.translationX = dx * 0.62f
@@ -961,6 +961,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         unavailableView?.visibility = if (active) View.GONE else unavailableView?.visibility ?: View.GONE
         updateIslandAppIcon(if (active) controller.packageName else currentEvent?.packageName)
         updateNotificationAppIcon(if (active) currentEvent?.packageName else null)
+        updateNotificationTimer()
         mediaTitle?.text = title
         mediaArtist?.text = artist
         mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"

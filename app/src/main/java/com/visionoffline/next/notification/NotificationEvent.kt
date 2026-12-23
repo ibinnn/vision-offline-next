@@ -11,6 +11,8 @@ data class NotificationEvent(
     val packageName: String,
     val title: String?,
     val text: String?,
+    val senderName: String? = null,
+    val isDownload: Boolean = false,
     val category: String?,
     val postedAt: Long,
     val isOngoing: Boolean,

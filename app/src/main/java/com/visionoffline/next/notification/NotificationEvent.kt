@@ -27,10 +27,7 @@ data class NotificationUpdate(
     val event: NotificationEvent
 )
 
-/**
- * Lightweight in-process event relay. UI/service consumers can subscribe without
- * binding the notification listener directly to a particular presentation layer.
- */
+/** In-process notification state shared by the listener and presentation layer. */
 object NotificationEventStore {
     fun interface Observer {
         fun onNotificationUpdate(update: NotificationUpdate)
@@ -53,7 +50,12 @@ object NotificationEventStore {
     fun publish(update: NotificationUpdate) {
         synchronized(this) {
             when (update.change) {
-                NotificationChange.POSTED -> active[update.event.key] = update.event
+                NotificationChange.POSTED -> {
+                    // Move updated notifications to the end so the newest event is first
+                    // in the island's "latest notification" selection.
+                    active.remove(update.event.key)
+                    active[update.event.key] = update.event
+                }
                 NotificationChange.REMOVED -> active.remove(update.event.key)
             }
         }

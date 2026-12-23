@@ -104,6 +104,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var glanceSelectedDate: LocalDate = LocalDate.now()
     private var glanceDots: TextView? = null
     private var dashboardPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var islandSizePrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var currentEvent: NotificationEvent? = null
     private var expanded = false
@@ -514,13 +515,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
         ).apply { topMargin = dp(HEADER_HEIGHT_DP) })
 
         frame.addView(heading, FrameLayout.LayoutParams(
-            dp(COLLAPSED_WIDTH_DP), dp(HEADER_HEIGHT_DP),
+            dp(islandCollapsedWidthDp()), dp(islandCollapsedHeightDp()),
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
         ))
 
         val params = WindowManager.LayoutParams(
-            dp(COLLAPSED_WIDTH_DP),
-            dp(HEADER_HEIGHT_DP),
+            dp(islandCollapsedWidthDp()),
+            dp(islandCollapsedHeightDp()),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -566,6 +567,19 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 dashboardPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                     if (key?.startsWith("tile_") == true || key?.startsWith("icon_") == true || key == "theme_color") mainHandler.post { refreshDashboardTheme() }
                 }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
+                val sizePrefs = getSharedPreferences("vision_island_size", MODE_PRIVATE)
+                islandSizePrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                    mainHandler.post {
+                        val paramsNow = windowParams ?: return@post
+                        paramsNow.width = dp(if (expanded) islandExpandedWidthDp() else islandCollapsedWidthDp())
+                        paramsNow.height = dp(if (expanded) expandedContentHeightDp() else islandCollapsedHeightDp())
+                        header?.layoutParams = (header?.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                            width = paramsNow.width
+                            height = dp(islandCollapsedHeightDp())
+                        }
+                        runCatching { windowManager?.updateViewLayout(root, paramsNow) }
+                    }
+                }.also { sizePrefs.registerOnSharedPreferenceChangeListener(it) }
             }
             .onFailure {
                 root = null
@@ -1182,6 +1196,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val millis = if (event.chronometerCountDown) (base - now).coerceAtLeast(0L)
             else (now - base).coerceAtLeast(0L)
         val totalSeconds = millis / 1000L
+        if (!expanded) {
+            titleView?.text = ""
+            mainHandler.removeCallbacks(notificationTimerTicker)
+            return
+        }
         titleView?.gravity = Gravity.CENTER_VERTICAL or Gravity.END
         titleView?.setPadding(0, 0, dp(9), 0)
         titleView?.text = if (totalSeconds >= 3600L) {
@@ -1325,13 +1344,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
         sizeAnimator?.cancel()
         details.animate().cancel()
 
-        val targetWidth = dp(if (value) MAX_WIDTH_DP else COLLAPSED_WIDTH_DP)
-        val targetHeight = dp(if (value) expandedContentHeightDp() else HEADER_HEIGHT_DP)
+        val targetWidth = dp(if (value) islandExpandedWidthDp() else islandCollapsedWidthDp())
+        val targetHeight = dp(if (value) expandedContentHeightDp() else islandCollapsedHeightDp())
         val targetHeaderWidth = targetWidth
 
         heading.background = if (value) islandShape(topOnly = true) else rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
 
         if (value) {
+            updateNotificationTimer()
             details.visibility = View.VISIBLE
             details.alpha = 0f
             details.translationY = dp(10).toFloat()
@@ -1515,6 +1535,15 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setStroke(dp(1), strokeColor)
         }
 
+    private fun islandCollapsedWidthDp(): Int =
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_width", COLLAPSED_WIDTH_DP).coerceIn(140, 220)
+
+    private fun islandCollapsedHeightDp(): Int =
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_height", HEADER_HEIGHT_DP).coerceIn(36, 60)
+
+    private fun islandExpandedWidthDp(): Int =
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("expanded_width", MAX_WIDTH_DP).coerceIn(280, 390)
+
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
@@ -1527,6 +1556,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
             getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(listener)
         }
         dashboardPrefsListener = null
+        islandSizePrefsListener?.let { listener -> getSharedPreferences("vision_island_size", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(listener) }
+        islandSizePrefsListener = null
         mainHandler.removeCallbacks(notificationListenerRetry)
         sessionListener?.let { listener ->
             runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) }

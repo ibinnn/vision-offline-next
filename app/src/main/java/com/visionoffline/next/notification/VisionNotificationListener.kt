@@ -1,32 +1,133 @@
 package com.visionoffline.next.notification
 
+import android.app.Notification
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 
 /**
- * Notification access entry point.
+ * Receives system notification events and exposes normalized updates to the app.
  *
- * The production implementation will be added after verifying the original app's
- * notification filtering, grouping, privacy, and inline-reply behavior.
+ * The listener never dismisses notifications, reads notification actions, or logs
+ * message content. Inline reply handling will be added as a separate verified feature.
  */
 class VisionNotificationListener : NotificationListenerService() {
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         Log.i(TAG, "Notification listener connected")
+
+        // Reconcile state after process/service reconnection so the island can rebuild
+        // its active notification presentation without waiting for new posts.
+        activeNotifications
+            ?.asSequence()
+            ?.filter(::isEligible)
+            ?.mapNotNull(::toEvent)
+            ?.forEach { event ->
+                NotificationEventStore.publish(
+                    NotificationUpdate(NotificationChange.POSTED, event)
+                )
+            }
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        Log.i(TAG, "Notification listener disconnected")
+        requestRebind(android.content.ComponentName(this, javaClass))
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
-        // TODO: implement verified notification forwarding and privacy rules.
+        if (sbn == null) return
+
+        if (!isEligible(sbn)) {
+            toEvent(sbn)?.let { event ->
+                NotificationEventStore.publish(
+                    NotificationUpdate(NotificationChange.REMOVED, event)
+                )
+            }
+            return
+        }
+
+        val event = toEvent(sbn) ?: return
+        NotificationEventStore.publish(
+            NotificationUpdate(NotificationChange.POSTED, event)
+        )
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         super.onNotificationRemoved(sbn)
-        // TODO: synchronize removal with the island presentation layer.
+        val event = sbn?.let(::toEvent) ?: return
+        NotificationEventStore.publish(
+            NotificationUpdate(NotificationChange.REMOVED, event)
+        )
+    }
+
+    private fun isEligible(sbn: StatusBarNotification): Boolean {
+        val notification = sbn.notification
+        val flags = notification.flags
+
+        if (sbn.packageName == packageName) return false
+        if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+        if (notification.category == Notification.CATEGORY_TRANSPORT) return false
+
+        val ranking = Ranking()
+        val rankingAvailable = runCatching {
+            currentRanking?.getRanking(sbn.key, ranking) == true
+        }.getOrDefault(false)
+
+        if (rankingAvailable) {
+            if (ranking.importance < IMPORTANCE_DEFAULT) return false
+            if (ranking.isAmbient) return false
+            if (!ranking.matchesInterruptionFilter()) return false
+        }
+
+        return true
+    }
+
+    private fun toEvent(sbn: StatusBarNotification): NotificationEvent? {
+        val notification = sbn.notification
+        val extras = notification.extras ?: Bundle.EMPTY
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)
+            ?.toString()
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+
+        val text = extractMessageText(extras)
+            ?.toString()
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+
+        if (title == null && text == null) return null
+
+        return NotificationEvent(
+            key = sbn.key,
+            packageName = sbn.packageName,
+            title = title,
+            text = text,
+            category = notification.category,
+            postedAt = sbn.postTime,
+            isOngoing = sbn.isOngoing,
+            isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        )
+    }
+
+    private fun extractMessageText(extras: Bundle): CharSequence? {
+        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+        val latestMessage = messages
+            ?.asSequence()
+            ?.filterIsInstance<Bundle>()
+            ?.lastOrNull()
+            ?.getCharSequence("text")
+
+        return latestMessage
+            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)
     }
 
     private companion object {
         const val TAG = "VisionNotification"
+        const val IMPORTANCE_DEFAULT = 3
     }
 }

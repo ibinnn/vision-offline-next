@@ -83,6 +83,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var windowParams: WindowManager.LayoutParams? = null
     private var currentEvent: NotificationEvent? = null
     private var expanded = false
+    private val notificationCollapse = Runnable { if (!replyMode && currentEvent != null) setExpanded(false) }
     private var replyMode = false
     private var sizeAnimator: ValueAnimator? = null
     private var mediaManager: MediaSessionManager? = null
@@ -133,7 +134,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), 0, dp(10), 0)
-            background = rounded(Color.BLACK, dp(30).toFloat(), 0xFF30343B.toInt())
+            background = islandShape(topOnly = true)
             elevation = dp(8).toFloat()
         }
 
@@ -186,7 +187,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded(0xFF111318.toInt(), dp(22).toFloat(), 0xFF343943.toInt())
+            background = islandShape(topOnly = false)
             elevation = dp(8).toFloat()
             visibility = View.GONE
         }
@@ -352,7 +353,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         frame.addView(details, FrameLayout.LayoutParams(
             dp(MAX_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        ).apply { topMargin = dp(HEADER_HEIGHT_DP + 8) })
+        ).apply { topMargin = dp(HEADER_HEIGHT_DP) })
 
         frame.addView(heading, FrameLayout.LayoutParams(
             dp(COLLAPSED_WIDTH_DP), dp(HEADER_HEIGHT_DP),
@@ -649,15 +650,20 @@ class DynamicIslandOverlayService : AccessibilityService() {
             NotificationChange.POSTED -> {
                 currentEvent = update.event
                 if (replyMode) exitReplyMode()
-                if (expanded) setExpanded(false)
+                mainHandler.removeCallbacks(notificationCollapse)
                 renderEvent()
+                // Briefly reveal the incoming notification as part of the island,
+                // then return to the compact pill. The user can tap to reopen it.
+                setExpanded(true)
+                mainHandler.postDelayed(notificationCollapse, 4500L)
             }
             NotificationChange.REMOVED -> {
                 if (currentEvent?.key == update.event.key) {
                     currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
+                    mainHandler.removeCallbacks(notificationCollapse)
                     if (replyMode) exitReplyMode()
-                    if (expanded) setExpanded(false)
                     renderEvent()
+                    if (currentEvent == null && expanded) setExpanded(false)
                 }
             }
         }
@@ -855,6 +861,20 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
     }
 
+    private fun islandShape(topOnly: Boolean): GradientDrawable {
+        val radius = dp(25).toFloat()
+        return GradientDrawable().apply {
+            setColor(Color.BLACK)
+            val corners = if (topOnly) {
+                floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+            } else {
+                floatArrayOf(0f, 0f, 0f, 0f, radius, radius, radius, radius)
+            }
+            cornerRadii = corners
+            setStroke(dp(1), 0xFF30343B.toInt())
+        }
+    }
+
     private fun rounded(color: Int, radius: Float, strokeColor: Int) =
         GradientDrawable().apply {
             setColor(color)
@@ -867,6 +887,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     override fun onDestroy() {
         sizeAnimator?.cancel()
+        mainHandler.removeCallbacks(notificationCollapse)
         if (replyMode) exitReplyMode()
         NotificationEventStore.removeObserver(observer)
         sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }

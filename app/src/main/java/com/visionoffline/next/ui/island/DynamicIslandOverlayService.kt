@@ -27,6 +27,9 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -474,7 +477,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             .onSuccess {
                 val prefs = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
                 dashboardPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key?.startsWith("tile_") == true) mainHandler.post { refreshDashboardTiles() }
+                    if (key?.startsWith("tile_") == true || key?.startsWith("icon_") == true || key == "theme_color") mainHandler.post { refreshDashboardTheme() }
                 }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
             }
             .onFailure {
@@ -487,7 +490,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(6), dp(4), dp(6), dp(2))
-            background = rounded(Color.BLACK, dp(24).toFloat(), 0xFF262A35.toInt())
+            background = rounded(Color.BLACK, dp(24).toFloat(), dashboardAccentColor())
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val date = TextView(this).apply {
@@ -505,7 +508,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         top.addView(date); top.addView(battery); page.addView(top)
         val clock = TextView(this).apply {
             text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
-            setTextColor(Color.WHITE); textSize = 48f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setTextColor(dashboardAccentColor()); textSize = 48f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setPadding(0, dp(4), 0, 0)
         }
         page.addView(clock)
@@ -594,22 +597,49 @@ class DynamicIslandOverlayService : AccessibilityService() {
             if (manager.isNotificationPolicyAccessGranted &&
                 manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) "Aktif" else ""
         } else ""
-        tile.text = if (status.isNotEmpty()) "${item.icon}\n${item.label} · ${status}" else "${item.icon}\n${item.label}"
+        val customIconUri = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
+            .getString("icon_$index", "").orEmpty()
+        val customDrawable = if (customIconUri.isNotBlank()) runCatching {
+            contentResolver.openInputStream(Uri.parse(customIconUri))?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.let { bitmap ->
+                    BitmapDrawable(resources, bitmap).apply { setBounds(0, 0, dp(25), dp(25)) }
+                }
+            }
+        }.getOrNull() else null
+        if (customDrawable != null) {
+            tile.text = if (status.isNotEmpty()) "${item.label} · ${status}" else item.label
+            tile.setCompoundDrawables(null, customDrawable, null, null)
+            tile.compoundDrawablePadding = dp(3)
+        } else {
+            tile.setCompoundDrawables(null, null, null, null)
+            tile.text = if (status.isNotEmpty()) "${item.icon}\n${item.label} · ${status}" else "${item.icon}\n${item.label}"
+        }
         tile.contentDescription = "${item.label}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
+        val accent = dashboardAccentColor()
         tile.background = rounded(
             if (status.isNotEmpty()) 0xFF174B38.toInt() else 0xFF30313B.toInt(),
             dp(18).toFloat(),
-            if (status.isNotEmpty()) 0xFF39A96B.toInt() else 0xFF414451.toInt()
+            if (status.isNotEmpty()) 0xFF39A96B.toInt() else accent
         )
     }
 
-    private fun refreshDashboardTiles() {
+    private fun dashboardAccentColor(): Int =
+        getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
+            .getInt("theme_color", 0xFF8B5CF6.toInt())
+
+    private fun refreshDashboardTheme() {
+        glanceDashboard?.background = rounded(Color.BLACK, dp(24).toFloat(), dashboardAccentColor())
         val page = glanceDashboard ?: return
         val row = page.getChildAt(page.childCount - 1) as? LinearLayout ?: return
         for (index in 0 until minOf(4, row.childCount)) {
             (row.getChildAt(index) as? TextView)?.let { bindDashboardTile(it, index) }
         }
+        page.getChildAt(0)?.let { top ->
+            (top as? LinearLayout)?.getChildAt(0)?.let { (it as? TextView)?.setTextColor(dashboardAccentColor()) }
+        }
     }
+
+    private fun refreshDashboardTiles() = refreshDashboardTheme()
 
     private fun showDashboardTilePicker(index: Int) {
         val current = selectedDashboardTile(index)

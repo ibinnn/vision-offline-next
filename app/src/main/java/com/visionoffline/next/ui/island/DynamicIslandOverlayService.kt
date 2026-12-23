@@ -74,6 +74,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var notificationIconView: ImageView? = null
     private var notificationCountView: TextView? = null
     private var lastMediaActive = false
+    private val notificationTimerTicker = object : Runnable {
+        override fun run() {
+            updateNotificationTimer()
+            if (currentEvent?.chronometerBaseMillis != null) mainHandler.postDelayed(this, 1000L)
+        }
+    }
     private var headerDownX = 0f
     private var headerDownY = 0f
     private var headerSwipeStarted = false
@@ -1027,8 +1033,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         updateNotificationCount()
         val mediaActive = isMediaSessionActive()
         updateIslandAppIcon(if (mediaActive) mediaController?.packageName else event?.packageName)
-        // Keep the collapsed pill icon-only; message text belongs to the expanded view.
-        titleView?.text = ""
+        // Keep the collapsed pill icon-only; only a real notification chronometer
+        // (when the source app exposes one) is allowed to occupy the center.
+        updateNotificationTimer()
         updateNotificationAppIcon(if (mediaActive) event?.packageName else null)
 
         glanceContainer?.visibility = if (mediaActive) View.GONE else if (event == null) View.VISIBLE else View.GONE
@@ -1042,6 +1049,27 @@ class DynamicIslandOverlayService : AccessibilityService() {
         replyButton?.visibility = if (!mediaActive && canReply && !replyMode) View.VISIBLE else View.GONE
         unavailableView?.visibility =
             if (!mediaActive && event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+    }
+
+    private fun updateNotificationTimer() {
+        val event = currentEvent
+        val base = event?.chronometerBaseMillis
+        if (base == null || isMediaSessionActive()) {
+            titleView?.text = ""
+            mainHandler.removeCallbacks(notificationTimerTicker)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val millis = if (event.chronometerCountDown) (base - now).coerceAtLeast(0L)
+            else (now - base).coerceAtLeast(0L)
+        val totalSeconds = millis / 1000L
+        titleView?.text = if (totalSeconds >= 3600L) {
+            String.format(Locale.getDefault(), "%d:%02d:%02d", totalSeconds / 3600L, (totalSeconds / 60L) % 60L, totalSeconds % 60L)
+        } else {
+            String.format(Locale.getDefault(), "%02d:%02d", totalSeconds / 60L, totalSeconds % 60L)
+        }
+        mainHandler.removeCallbacks(notificationTimerTicker)
+        mainHandler.postDelayed(notificationTimerTicker, 1000L)
     }
 
     private fun preferredNotificationEvent(): NotificationEvent? =
@@ -1380,6 +1408,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }
         mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
         mainHandler.removeCallbacks(mediaProgressTicker)
+        mainHandler.removeCallbacks(notificationTimerTicker)
         root?.let { view -> runCatching { windowManager?.removeView(view) } }
         root = null
         header = null

@@ -68,6 +68,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var header: LinearLayout? = null
     private var titleView: TextView? = null
     private var appIconView: ImageView? = null
+    private var notificationCountView: TextView? = null
     private var panel: LinearLayout? = null
     private var bodyView: TextView? = null
     private var replyButton: Button? = null
@@ -168,8 +169,25 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         // Keep the idle island visually clean; notification titles appear here when needed.
         title.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        val notificationCount = TextView(this).apply {
+            text = ""
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            typeface = Typeface.create("sans-serif-bold", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            background = rounded(0xFF343943.toInt(), dp(10).toFloat(), 0xFF596170.toInt())
+            minWidth = dp(18)
+            minHeight = dp(18)
+            setPadding(dp(4), 0, dp(4), 0)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(18)).apply {
+                leftMargin = dp(5)
+            }
+        }
         heading.addView(appIcon)
         heading.addView(title)
+        heading.addView(notificationCount)
+        notificationCountView = notificationCount
         val toggleIsland = {
             if (!replyMode) setExpanded(!expanded)
         }
@@ -821,7 +839,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         bodyView?.visibility = if (active) View.GONE else if (currentEvent != null) View.VISIBLE else View.GONE
         replyButton?.visibility = if (active) View.GONE else replyButton?.visibility ?: View.GONE
         unavailableView?.visibility = if (active) View.GONE else unavailableView?.visibility ?: View.GONE
-        updateIslandAppIcon(controller.packageName)
+        updateIslandAppIcon(if (active) controller.packageName else currentEvent?.packageName)
         mediaTitle?.text = title
         mediaArtist?.text = artist
         mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"
@@ -886,12 +904,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun renderEvent() {
         val event = currentEvent
-        updateIslandAppIcon(event?.packageName)
+        val activeCount = NotificationEventStore.activeSnapshot().size
+        notificationCountView?.apply {
+            text = if (activeCount > 1) activeCount.toString() else ""
+            visibility = if (activeCount > 1) View.VISIBLE else View.GONE
+            contentDescription = if (activeCount > 1) "$activeCount notifikasi aktif" else null
+        }
+        val mediaActive = isMediaSessionActive()
+        updateIslandAppIcon(if (mediaActive) mediaController?.packageName else event?.packageName)
         titleView?.text = event?.title?.takeIf { it.isNotBlank() }
             ?: event?.packageName
             ?: ""
 
-        val mediaActive = isMediaSessionActive()
         glanceContainer?.visibility = if (mediaActive) View.GONE else if (event == null) View.VISIBLE else View.GONE
         bodyView?.visibility = if (mediaActive || event == null) View.GONE else View.VISIBLE
         bodyView?.text = event?.text?.takeIf { it.isNotBlank() }

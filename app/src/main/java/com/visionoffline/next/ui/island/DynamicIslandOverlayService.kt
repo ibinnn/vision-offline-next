@@ -128,6 +128,16 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
     private var mediaCallback: MediaController.Callback? = null
     private var sessionListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private var mediaSessionRetryCount = 0
+    private val mediaSessionRetry = object : Runnable {
+        override fun run() {
+            refreshMediaSessions()
+            if (mediaController == null && mediaSessionRetryCount < 30) {
+                mediaSessionRetryCount++
+                mainHandler.postDelayed(this, 1200L)
+            }
+        }
+    }
 
     private val observer = NotificationEventStore.Observer { update ->
         mainHandler.post { applyUpdate(update) }
@@ -905,7 +915,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         sessionListener = listener
         runCatching { manager.addOnActiveSessionsChangedListener(listener, component) }
-        refreshMediaSessions()
+        mediaSessionRetryCount = 0
+        mainHandler.removeCallbacks(mediaSessionRetry)
+        mainHandler.post(mediaSessionRetry)
     }
 
     private fun refreshMediaSessions() {
@@ -917,6 +929,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun attachMediaController(controller: MediaController?) {
         mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
         mediaController = controller
+        if (controller != null) {
+            mediaSessionRetryCount = 0
+            mainHandler.removeCallbacks(mediaSessionRetry)
+        }
         if (controller == null) {
             mediaCard?.visibility = View.GONE
             return
@@ -1434,6 +1450,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }
         mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
         mainHandler.removeCallbacks(mediaProgressTicker)
+        mainHandler.removeCallbacks(mediaSessionRetry)
         mainHandler.removeCallbacks(notificationTimerTicker)
         root?.let { view -> runCatching { windowManager?.removeView(view) } }
         root = null

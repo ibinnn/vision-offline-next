@@ -580,6 +580,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                         }
                         panel?.layoutParams = (panel?.layoutParams as? FrameLayout.LayoutParams)?.apply {
                             width = dp(islandExpandedWidthDp())
+                            topMargin = dp(islandCollapsedHeightDp())
                         }
                         runCatching { windowManager?.updateViewLayout(root, paramsNow) }
                     }

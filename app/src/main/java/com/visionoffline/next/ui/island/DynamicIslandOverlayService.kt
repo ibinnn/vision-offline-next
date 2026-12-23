@@ -559,7 +559,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             "location" -> openSystemPanel(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             "airplane" -> openSystemPanel(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
             "apps" -> openSystemPanel(Settings.ACTION_APPLICATION_SETTINGS)
-            "notifications" -> openSystemPanel(Settings.ACTION_NOTIFICATION_SETTINGS)
+            "notifications" -> openSystemPanel(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             "accessibility" -> openSystemPanel(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             "date_time" -> openSystemPanel(Settings.ACTION_DATE_SETTINGS)
             "screenshot" -> {

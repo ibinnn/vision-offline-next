@@ -43,6 +43,9 @@ class VisionNotificationListener : NotificationListenerService() {
         if (!isEligible(sbn)) {
             NotificationActionStore.remove(sbn.key)
             synchronized(seenSignatures) { seenSignatures.remove(sbn.key) }
+            NotificationEventStore.publish(
+                NotificationUpdate(NotificationChange.REMOVED, toEvent(sbn))
+            )
             return
         }
 

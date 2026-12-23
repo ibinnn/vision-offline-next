@@ -13,10 +13,15 @@ import android.util.Log
  * message content. Inline reply handling will be added as a separate verified feature.
  */
 class VisionNotificationListener : NotificationListenerService() {
+    private val seenSignatures = LinkedHashMap<String, String>()
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         Log.i(TAG, "Notification listener connected")
+
+        // Rebuild the in-memory snapshot from the system's authoritative active list.
+        NotificationEventStore.clear()
+        synchronized(seenSignatures) { seenSignatures.clear() }
 
         activeNotifications
             ?.asSequence()
@@ -40,17 +45,38 @@ class VisionNotificationListener : NotificationListenerService() {
         if (sbn == null) return
 
         val event = toEvent(sbn) ?: return
-        val change = if (isEligible(sbn)) {
-            NotificationChange.POSTED
-        } else {
-            NotificationChange.REMOVED
+        if (!isEligible(sbn)) {
+            synchronized(seenSignatures) { seenSignatures.remove(sbn.key) }
+            NotificationEventStore.publish(
+                NotificationUpdate(NotificationChange.REMOVED, event)
+            )
+            return
         }
-        NotificationEventStore.publish(NotificationUpdate(change, event))
+
+        val signature = NotificationSignature.of(sbn.notification)
+        val isDuplicate = synchronized(seenSignatures) {
+            val previous = seenSignatures[sbn.key]
+            if (previous == signature) {
+                true
+            } else {
+                if (seenSignatures.size >= MAX_SEEN_SIGNATURES) {
+                    seenSignatures.clear()
+                }
+                seenSignatures[sbn.key] = signature
+                false
+            }
+        }
+        if (!isDuplicate) {
+            NotificationEventStore.publish(
+                NotificationUpdate(NotificationChange.POSTED, event)
+            )
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         super.onNotificationRemoved(sbn)
         val event = sbn?.let(::toEvent) ?: return
+        synchronized(seenSignatures) { seenSignatures.remove(sbn.key) }
         NotificationEventStore.publish(
             NotificationUpdate(NotificationChange.REMOVED, event)
         )
@@ -123,5 +149,6 @@ class VisionNotificationListener : NotificationListenerService() {
     private companion object {
         const val TAG = "VisionNotification"
         const val IMPORTANCE_DEFAULT = 3
+        const val MAX_SEEN_SIGNATURES = 300
     }
 }

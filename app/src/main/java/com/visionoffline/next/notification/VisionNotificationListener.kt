@@ -83,6 +83,7 @@ class VisionNotificationListener : NotificationListenerService() {
 
     private fun isEligible(sbn: StatusBarNotification): Boolean {
         val notification = sbn.notification
+        if (isMiConnectService(sbn)) return false
         if (!NotificationPreferences.isEnabled(this)) return false
         if (NotificationPreferences.isPackageBlocked(this, sbn.packageName)) return false
         if (sbn.packageName == packageName) return false
@@ -98,6 +99,18 @@ class VisionNotificationListener : NotificationListenerService() {
             if (ranking.importance == IMPORTANCE_NONE) return false
         }
         return true
+    }
+
+    private fun isMiConnectService(sbn: StatusBarNotification): Boolean {
+        val packageName = sbn.packageName.lowercase(java.util.Locale.ROOT)
+        if (packageName.contains("miconnectservice") || packageName.contains("mi_connect_service")) {
+            return true
+        }
+        val appLabel = runCatching {
+            val appInfo = packageManager.getApplicationInfo(sbn.packageName, 0)
+            packageManager.getApplicationLabel(appInfo).toString().trim()
+        }.getOrNull()
+        return appLabel.equals("Mi Connect Service", ignoreCase = true)
     }
 
     private fun toEvent(sbn: StatusBarNotification): NotificationEvent {

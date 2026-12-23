@@ -156,6 +156,18 @@ class VisionNotificationListener : NotificationListenerService() {
     companion object {
         @Volatile private var activeInstance: VisionNotificationListener? = null
 
+        fun isConnected(): Boolean = activeInstance != null
+
+        fun requestReconnect(context: android.content.Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activeInstance == null) {
+                runCatching {
+                    NotificationListenerService.requestRebind(
+                        android.content.ComponentName(context, VisionNotificationListener::class.java)
+                    )
+                }.onFailure { Log.w(TAG, "Unable to request notification listener rebind", it) }
+            }
+        }
+
         fun dismiss(key: String) {
             val listener = activeInstance ?: return
             runCatching { listener.cancelNotification(key) }

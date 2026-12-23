@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
     private var overlayRequested by mutableStateOf(false)
     private var launcherApps by mutableStateOf(emptyList<LauncherApp>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
-    private var dashboardTiles by mutableStateOf(loadDashboardTiles())
+    private var dashboardTiles by mutableStateOf(listOf("dnd", "wifi", "bluetooth", "calendar"))
 
     private fun loadDashboardTiles(): List<String> = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
         .let { prefs -> (0..3).map { prefs.getString("tile_$it", listOf("dnd", "wifi", "bluetooth", "calendar")[it]) ?: "dnd" } }
@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
         canDrawOverlays = Settings.canDrawOverlays(this)
         blockedPackages = getSharedPreferences("vision_notification_preferences", MODE_PRIVATE)
             .getStringSet("notif_blocked", emptySet()).orEmpty().toSet()
+        dashboardTiles = loadDashboardTiles()
         launcherApps = loadLauncherApps()
     }
 }

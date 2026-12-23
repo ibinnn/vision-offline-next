@@ -91,6 +91,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var bodyView: TextView? = null
     private var replyButton: Button? = null
     private var unavailableView: TextView? = null
+    private var notificationActionsView: LinearLayout? = null
     private var replyInput: EditText? = null
     private var sendButton: Button? = null
     private var cancelButton: Button? = null
@@ -319,6 +320,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
             visibility = View.GONE
         }
 
+        val notificationActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START
+            visibility = View.GONE
+        }
+
         val input = EditText(this).apply {
             hint = "Tulis balasan..."
             setTextColor(Color.WHITE)
@@ -489,6 +496,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         details.addView(music)
         details.addView(glance)
         details.addView(body)
+        details.addView(notificationActions, LinearLayout.LayoutParams(\n            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT\n        ).apply { topMargin = dp(6) })
         details.addView(reply, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
@@ -545,6 +553,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         bodyView = body
         replyButton = reply
         unavailableView = unavailable
+        notificationActionsView = notificationActions
         replyInput = input
         sendButton = send
         cancelButton = cancel
@@ -1112,6 +1121,38 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         replyButton?.visibility = if (canReply && !replyMode) View.VISIBLE else View.GONE
         unavailableView?.visibility = if (event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+        renderNotificationActions(event)
+    }
+
+    private fun renderNotificationActions(event: NotificationEvent?) {
+        val container = notificationActionsView ?: return
+        container.removeAllViews()
+        val actions = event?.let { NotificationActionStore.getActions(it.key) }.orEmpty()
+        if (actions.isEmpty() || replyMode) {
+            container.visibility = View.GONE
+            return
+        }
+        actions.forEach { action ->
+            val label = action.title?.toString()?.trim().orEmpty()
+            if (label.isNotEmpty()) {
+                val button = Button(this).apply {
+                    text = label
+                    isAllCaps = false
+                    textSize = 11f
+                    setOnClickListener {
+                        runCatching { action.actionIntent.send() }
+                            .onSuccess { mainHandler.postDelayed({ renderEvent() }, 250L) }
+                            .onFailure {
+                                Toast.makeText(this@DynamicIslandOverlayService, "Aksi dari aplikasi tidak tersedia", Toast.LENGTH_SHORT).show()
+                            }
+                    }
+                }
+                container.addView(button, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)
+                ).apply { rightMargin = dp(6) })
+            }
+        }
+        container.visibility = if (container.childCount > 0) View.VISIBLE else View.GONE
     }
 
     private fun updateDownloadProgress(event: NotificationEvent?) {
@@ -1370,6 +1411,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         replyMode = true
         replyButton?.visibility = View.GONE
         unavailableView?.visibility = View.GONE
+        notificationActionsView?.visibility = View.GONE
         replyInput?.visibility = View.VISIBLE
         replyActions?.visibility = View.VISIBLE
         cancelButton?.visibility = View.VISIBLE
@@ -1499,6 +1541,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         header = null
         panel = null
         replyActions = null
+        notificationActionsView = null
         windowParams = null
         windowManager = null
         super.onDestroy()

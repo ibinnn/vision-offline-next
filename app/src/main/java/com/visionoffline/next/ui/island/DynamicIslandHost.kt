@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,13 +40,7 @@ import com.visionoffline.next.notification.NotificationEvent
 import com.visionoffline.next.notification.NotificationEventStore
 import com.visionoffline.next.notification.NotificationUpdate
 
-/**
- * In-app Dynamic Island presentation prototype.
- *
- * This is deliberately a Compose component, not an overlay window service yet.
- * It can be hosted in the app while overlay permission/lifecycle behavior is
- * implemented and tested independently.
- */
+/** In-app Dynamic Island notification prototype; not an external-app overlay yet. */
 @Composable
 fun DynamicIslandHost(
     modifier: Modifier = Modifier,
@@ -71,10 +66,7 @@ fun DynamicIslandHost(
         onDispose { NotificationEventStore.removeObserver(observer) }
     }
 
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = latest != null,
             enter = fadeIn(spring(stiffness = 500f)),

@@ -139,28 +139,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
 
         val title = TextView(this).apply {
-            text = "VISION OFFLINE"
+            text = ""
             setTextColor(Color.WHITE)
             textSize = 12.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-        }
-
-        val close = TextView(this).apply {
-            text = "×"
-            textSize = 22f
-            setTextColor(0xFFBFC5D0.toInt())
             gravity = Gravity.CENTER
-            contentDescription = "Tutup Dynamic Island"
-            layoutParams = LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.MATCH_PARENT)
-            setOnClickListener { setExpanded(false) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
+        // Keep the idle island visually clean; notification titles appear here when needed.
         heading.addView(title)
-        heading.addView(close)
         val toggleIsland = {
             if (!replyMode) setExpanded(!expanded)
         }
@@ -602,7 +592,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val artist = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
             ?: metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
         val state = controller.playbackState?.state
-        val active = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED ||
+        // A paused/stopped player is no longer an active media island.
+        // Treat only playing/buffering sessions as active so the dashboard returns after playback ends.
+        val active = state == PlaybackState.STATE_PLAYING ||
             state == PlaybackState.STATE_BUFFERING
         mediaCard?.visibility = if (active) View.VISIBLE else View.GONE
         // Media playback is its own island mode: never stack the dashboard,
@@ -677,7 +669,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val event = currentEvent
         titleView?.text = event?.title?.takeIf { it.isNotBlank() }
             ?: event?.packageName
-            ?: "VISION OFFLINE"
+            ?: ""
 
         val mediaActive = isMediaSessionActive()
         glanceContainer?.visibility = if (mediaActive) View.GONE else if (event == null) View.VISIBLE else View.GONE
@@ -696,7 +688,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun isMediaSessionActive(): Boolean {
         val state = mediaController?.playbackState?.state
         return state == PlaybackState.STATE_PLAYING ||
-            state == PlaybackState.STATE_PAUSED ||
             state == PlaybackState.STATE_BUFFERING
     }
 
@@ -941,10 +932,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         const val CHANNEL_ID = "vision_dynamic_island"
         const val FOREGROUND_ID = 7001
         const val COLLAPSED_WIDTH_DP = 168
-        const val MAX_WIDTH_DP = 320
+        const val MAX_WIDTH_DP = 352
         const val HEADER_HEIGHT_DP = 44
         const val INFO_EXPANDED_HEIGHT_DP = 220
-        const val GLANCE_EXPANDED_HEIGHT_DP = 340
+        const val GLANCE_EXPANDED_HEIGHT_DP = 410
         const val MEDIA_EXPANDED_HEIGHT_DP = 190
         const val REPLY_EXPANDED_HEIGHT_DP = 300
     }

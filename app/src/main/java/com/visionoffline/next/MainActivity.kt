@@ -155,6 +155,9 @@ private val dashboardActionOptions = listOf(
     DashboardActionOption("notifications", "♧", "Pengaturan notifikasi"),
     DashboardActionOption("accessibility", "◉", "Aksesibilitas"),
     DashboardActionOption("date_time", "◷", "Tanggal & waktu")
+    DashboardActionOption("screenshot", "▧", "Screenshot layar"),
+    DashboardActionOption("screen_record", "●", "Rekam layar"),
+    DashboardActionOption("hotspot", "⌁", "Hotspot pribadi")
 )
 
 @Composable

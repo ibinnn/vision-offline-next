@@ -104,6 +104,21 @@ class VisionNotificationListener : NotificationListenerService() {
     }
 
     private fun isSystemApplication(packageName: String): Boolean {
+        // Popular communication and media apps must remain eligible even when
+        // a device vendor ships them as preinstalled/updated system applications.
+        val userFacingApps = setOf(
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "com.instagram.android",
+            "com.facebook.katana",
+            "com.facebook.orca",
+            "com.facebook.lite",
+            "com.zhiliaoapp.musically",
+            "com.ss.android.ugc.trill",
+            "com.spotify.music",
+            "org.telegram.messenger"
+        )
+        if (packageName in userFacingApps) return false
         return runCatching {
             val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))

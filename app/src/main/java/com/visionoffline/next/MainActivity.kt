@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -84,7 +85,11 @@ class MainActivity : ComponentActivity() {
                 onStartOverlay = {
                     if (Settings.canDrawOverlays(this)) {
                         runCatching {
-                            startService(Intent(this, DynamicIslandOverlayService::class.java))
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(Intent(this, DynamicIslandOverlayService::class.java))
+                            } else {
+                                startService(Intent(this, DynamicIslandOverlayService::class.java))
+                            }
                             overlayRequested = true
                         }
                     }

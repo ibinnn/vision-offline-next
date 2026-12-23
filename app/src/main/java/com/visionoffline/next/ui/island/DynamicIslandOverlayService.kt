@@ -67,6 +67,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var root: FrameLayout? = null
     private var header: LinearLayout? = null
     private var titleView: TextView? = null
+    private var appIconView: ImageView? = null
     private var panel: LinearLayout? = null
     private var bodyView: TextView? = null
     private var replyButton: Button? = null
@@ -159,7 +160,15 @@ class DynamicIslandOverlayService : AccessibilityService() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
+        // The app icon fades into the pill when a notification or media session is active.
+        val appIcon = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(8) }
+        }
         // Keep the idle island visually clean; notification titles appear here when needed.
+        title.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        heading.addView(appIcon)
         heading.addView(title)
         val toggleIsland = {
             if (!replyMode) setExpanded(!expanded)
@@ -432,6 +441,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         root = frame
         header = heading
         titleView = title
+        appIconView = appIcon
         panel = details
         bodyView = body
         replyButton = reply
@@ -811,6 +821,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         bodyView?.visibility = if (active) View.GONE else if (currentEvent != null) View.VISIBLE else View.GONE
         replyButton?.visibility = if (active) View.GONE else replyButton?.visibility ?: View.GONE
         unavailableView?.visibility = if (active) View.GONE else unavailableView?.visibility ?: View.GONE
+        updateIslandAppIcon(controller.packageName)
         mediaTitle?.text = title
         mediaArtist?.text = artist
         mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"
@@ -875,6 +886,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun renderEvent() {
         val event = currentEvent
+        updateIslandAppIcon(event?.packageName)
         titleView?.text = event?.title?.takeIf { it.isNotBlank() }
             ?: event?.packageName
             ?: ""
@@ -902,7 +914,29 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun expandedContentHeightDp(): Int = when {
         replyMode -> REPLY_EXPANDED_HEIGHT_DP
         isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
+        currentEvent != null -> INFO_EXPANDED_HEIGHT_DP
         else -> GLANCE_EXPANDED_HEIGHT_DP
+    }
+
+    private fun updateIslandAppIcon(packageName: String?) {
+        val iconView = appIconView ?: return
+        if (packageName.isNullOrBlank()) {
+            iconView.animate().cancel()
+            iconView.alpha = 0f
+            iconView.visibility = View.GONE
+            return
+        }
+        val icon = runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull()
+        if (icon == null) {
+            iconView.visibility = View.GONE
+            return
+        }
+        iconView.setImageDrawable(icon)
+        if (iconView.visibility != View.VISIBLE) {
+            iconView.alpha = 0f
+            iconView.visibility = View.VISIBLE
+            iconView.animate().alpha(1f).setDuration(180L).start()
+        }
     }
 
     private fun resizeExpandedPanel() {
@@ -939,6 +973,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             details.alpha = 0f
             details.translationY = dp(10).toFloat()
             details.scaleY = 0.97f
+            details.scaleX = 0.96f
         }
 
         val startWidth = params.width
@@ -984,6 +1019,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 .alpha(1f)
                 .translationY(0f)
                 .scaleY(1f)
+                .scaleX(1f)
                 .setStartDelay(35L)
                 .setDuration(290L)
                 .setInterpolator(PathInterpolator(0.18f, 0.72f, 0.22f, 1f))
@@ -993,6 +1029,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 .alpha(0f)
                 .translationY(dp(8).toFloat())
                 .scaleY(0.985f)
+                .scaleX(0.98f)
                 .setDuration(190L)
                 .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
                 .start()

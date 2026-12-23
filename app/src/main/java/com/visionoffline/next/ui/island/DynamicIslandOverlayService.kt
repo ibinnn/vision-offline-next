@@ -1,5 +1,6 @@
 package com.visionoffline.next.ui.island
 
+import android.animation.ValueAnimator
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
@@ -12,8 +13,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import com.visionoffline.next.notification.NotificationChange
 import com.visionoffline.next.notification.NotificationEvent
@@ -22,8 +23,10 @@ import com.visionoffline.next.notification.NotificationUpdate
 import kotlin.math.abs
 
 /**
- * Native overlay for the external-app Dynamic Island.
- * The window is aligned from the display's physical cutout geometry where available.
+ * Stable, cutout-anchored Dynamic Island overlay.
+ *
+ * The idle capsule remains visible over the camera area. Notifications only animate
+ * the capsule dimensions; its top anchor never follows the changing content height.
  */
 class DynamicIslandOverlayService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -32,11 +35,14 @@ class DynamicIslandOverlayService : Service() {
     private var latestEvent: NotificationEvent? = null
     private var expanded = false
     private var overlayParams: WindowManager.LayoutParams? = null
+    private var idleWidthPx = 164
+    private var anchorY = 0
+    private var sizeAnimator: ValueAnimator? = null
 
     private val autoHide = Runnable {
-        expanded = false
         latestEvent = null
-        animateOut()
+        expanded = false
+        renderIdle(animate = true)
     }
 
     private val observer = NotificationEventStore.Observer { update ->
@@ -46,50 +52,53 @@ class DynamicIslandOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WindowManager::class.java)
+        idleWidthPx = dp(IDLE_FALLBACK_WIDTH_DP)
         createOverlayView()
         NotificationEventStore.addObserver(observer)
         latestEvent = NotificationEventStore.activeSnapshot().lastOrNull()
-        renderLatest(animate = latestEvent != null)
-        if (latestEvent != null) scheduleAutoHide()
+        if (latestEvent != null) {
+            renderEvent(animate = false)
+            scheduleAutoHide()
+        } else {
+            renderIdle(animate = false)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
         START_NOT_STICKY
 
     private fun createOverlayView() {
-        val density = resources.displayMetrics.density
         val view = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 12.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
-            maxLines = 2
-            minWidth = (164 * density).toInt()
-            maxWidth = (280 * density).toInt()
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding((18 * density).toInt(), (9 * density).toInt(),
-                (18 * density).toInt(), (9 * density).toInt())
+            setPadding(dp(14), dp(6), dp(14), dp(6))
             background = GradientDrawable().apply {
                 setColor(Color.BLACK)
-                cornerRadius = 32 * density
+                cornerRadius = dp(32).toFloat()
             }
-            elevation = 10 * density
-            alpha = 0f
-            scaleX = 0.88f
-            scaleY = 0.88f
+            elevation = dp(10).toFloat()
+            alpha = 1f
+            scaleX = 1f
+            scaleY = 1f
             isClickable = true
             contentDescription = "Vision Offline Dynamic Island"
             setOnClickListener {
-                expanded = !expanded
-                renderLatest(animate = true)
-                scheduleAutoHide()
+                if (latestEvent != null) {
+                    expanded = !expanded
+                    renderEvent(animate = true)
+                    scheduleAutoHide()
+                }
             }
-            visibility = View.GONE
+            visibility = View.VISIBLE
         }
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            idleWidthPx,
+            dp(IDLE_HEIGHT_DP),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -97,6 +106,7 @@ class DynamicIslandOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = anchorY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -107,19 +117,17 @@ class DynamicIslandOverlayService : Service() {
         overlayParams = params
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            view.setOnApplyWindowInsetsListener { target, insets ->
-                insets.displayCutout?.let { updatePositionFromCutout(it, target) }
+            view.setOnApplyWindowInsetsListener { _, insets ->
+                insets.displayCutout?.let { updatePositionFromCutout(it) }
                 insets
             }
         }
 
         runCatching {
             windowManager?.addView(view, params)
-            // On Android 11+, query the display window metrics directly. Overlay windows
-            // on some OEM builds do not receive a DisplayCutout through view insets.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 windowManager?.currentWindowMetrics?.windowInsets?.displayCutout
-                    ?.let { updatePositionFromCutout(it, view) }
+                    ?.let { updatePositionFromCutout(it) }
             }
             view.requestApplyInsets()
         }.onFailure {
@@ -129,27 +137,27 @@ class DynamicIslandOverlayService : Service() {
         }
     }
 
-    private fun updatePositionFromCutout(cutout: android.view.DisplayCutout, view: View) {
+    private fun updatePositionFromCutout(cutout: android.view.DisplayCutout) {
         val density = resources.displayMetrics.density
         val screenWidth = resources.displayMetrics.widthPixels
         val rect = cutout.boundingRects
-            .filter { it.top <= (72 * density).toInt() }
+            .filter { it.top <= dp(72) }
             .minByOrNull { abs(it.centerX() - screenWidth / 2) + it.top * 2 }
             ?: return
 
-        view.post {
-            val params = overlayParams ?: return@post
-            val centeredY = (rect.centerY() - view.height / 2).coerceAtLeast(0)
-            // A wider black capsule visually joins the camera cutout instead of sitting
-            // below it like a notification toast.
-            val capsuleWidth = maxOf((164 * density).toInt(), rect.width() + (64 * density).toInt())
-                .coerceAtMost((280 * density).toInt())
-            val changed = params.y != centeredY || params.width != capsuleWidth
-            if (changed) {
-                params.y = centeredY
-                params.width = capsuleWidth
-                runCatching { windowManager?.updateViewLayout(view, params) }
-            }
+        val nextIdleWidth = maxOf(dp(IDLE_FALLBACK_WIDTH_DP), rect.width() + dp(52))
+            .coerceAtMost(dp(MAX_WIDTH_DP))
+        val nextAnchorY = (rect.centerY() - dp(IDLE_HEIGHT_DP) / 2).coerceAtLeast(0)
+        val changed = idleWidthPx != nextIdleWidth || anchorY != nextAnchorY
+        idleWidthPx = nextIdleWidth
+        anchorY = nextAnchorY
+
+        if (changed) {
+            val view = islandView ?: return
+            val params = overlayParams ?: return
+            params.y = anchorY
+            if (latestEvent == null) params.width = idleWidthPx
+            runCatching { windowManager?.updateViewLayout(view, params) }
         }
     }
 
@@ -158,7 +166,7 @@ class DynamicIslandOverlayService : Service() {
             NotificationChange.POSTED -> {
                 latestEvent = update.event
                 expanded = false
-                renderLatest(animate = true)
+                renderEvent(animate = true)
                 scheduleAutoHide()
             }
             NotificationChange.REMOVED -> {
@@ -166,11 +174,11 @@ class DynamicIslandOverlayService : Service() {
                     latestEvent = NotificationEventStore.activeSnapshot().lastOrNull()
                     expanded = false
                     if (latestEvent != null) {
-                        renderLatest(animate = true)
+                        renderEvent(animate = true)
                         scheduleAutoHide()
                     } else {
                         mainHandler.removeCallbacks(autoHide)
-                        animateOut()
+                        renderIdle(animate = true)
                     }
                 }
             }
@@ -182,51 +190,80 @@ class DynamicIslandOverlayService : Service() {
         mainHandler.postDelayed(autoHide, AUTO_HIDE_MS)
     }
 
-    private fun renderLatest(animate: Boolean) {
+    private fun renderIdle(animate: Boolean) {
+        val view = islandView ?: return
+        view.text = ""
+        view.maxLines = 1
+        view.contentDescription = "Vision Offline Dynamic Island standby"
+        view.visibility = View.VISIBLE
+        animateSize(
+            targetWidth = idleWidthPx,
+            targetHeight = dp(IDLE_HEIGHT_DP),
+            animate = animate
+        )
+    }
+
+    private fun renderEvent(animate: Boolean) {
         val view = islandView ?: return
         val event = latestEvent ?: run {
-            animateOut()
+            renderIdle(animate)
             return
         }
-
         val title = event.title?.takeIf { it.isNotBlank() } ?: event.packageName
         val body = event.text?.takeIf { it.isNotBlank() }
         view.text = if (expanded && body != null) "$title\n$body" else {
             if (body != null) "$title  ·  $body" else title
         }
-        view.maxLines = if (expanded) 4 else 1
+        view.maxLines = if (expanded) 3 else 1
+        view.contentDescription = "Notification: $title"
         view.visibility = View.VISIBLE
-        view.animate().cancel()
-        if (animate) {
-            view.alpha = 0f
-            view.scaleX = 0.88f
-            view.scaleY = 0.88f
-            view.animate()
-                .alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(260)
-                .setInterpolator(android.view.animation.OvershootInterpolator(0.8f))
-                .start()
-        } else {
-            view.alpha = 1f
-            view.scaleX = 1f
-            view.scaleY = 1f
-        }
-        view.post { overlayParams?.let { runCatching { windowManager?.updateViewLayout(view, it) } } }
+
+        val targetWidth = if (expanded) dp(MAX_WIDTH_DP)
+            else maxOf(idleWidthPx, dp(NOTIFICATION_WIDTH_DP)).coerceAtMost(dp(MAX_WIDTH_DP))
+        val targetHeight = if (expanded) dp(EXPANDED_HEIGHT_DP) else dp(NOTIFICATION_HEIGHT_DP)
+        animateSize(targetWidth, targetHeight, animate)
     }
 
-    private fun animateOut() {
+    /**
+     * Animate only width/height. No scale, alpha, overshoot, or content-height based
+     * y recalculation: the capsule stays anchored at the camera cutout.
+     */
+    private fun animateSize(targetWidth: Int, targetHeight: Int, animate: Boolean) {
         val view = islandView ?: return
-        if (view.visibility != View.VISIBLE) return
-        view.animate().cancel()
-        view.animate()
-            .alpha(0f).scaleX(0.88f).scaleY(0.88f)
-            .setDuration(180)
-            .withEndAction { view.visibility = View.GONE }
-            .start()
+        val params = overlayParams ?: return
+        sizeAnimator?.cancel()
+
+        val startWidth = params.width
+        val startHeight = params.height
+        params.y = anchorY
+
+        if (!animate || (startWidth == targetWidth && startHeight == targetHeight)) {
+            params.width = targetWidth
+            params.height = targetHeight
+            runCatching { windowManager?.updateViewLayout(view, params) }
+            return
+        }
+
+        sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = RESIZE_DURATION_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { animator ->
+                val fraction = animator.animatedValue as Float
+                params.width = (startWidth + (targetWidth - startWidth) * fraction).toInt()
+                params.height = (startHeight + (targetHeight - startHeight) * fraction).toInt()
+                params.y = anchorY
+                runCatching { windowManager?.updateViewLayout(view, params) }
+            }
+            start()
+        }
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoHide)
+        sizeAnimator?.cancel()
         NotificationEventStore.removeObserver(observer)
         islandView?.let { view ->
             view.animate().cancel()
@@ -242,5 +279,12 @@ class DynamicIslandOverlayService : Service() {
 
     private companion object {
         const val AUTO_HIDE_MS = 5_000L
+        const val RESIZE_DURATION_MS = 240L
+        const val IDLE_FALLBACK_WIDTH_DP = 164
+        const val IDLE_HEIGHT_DP = 34
+        const val NOTIFICATION_WIDTH_DP = 232
+        const val NOTIFICATION_HEIGHT_DP = 42
+        const val EXPANDED_HEIGHT_DP = 78
+        const val MAX_WIDTH_DP = 280
     }
 }

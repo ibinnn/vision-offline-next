@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
@@ -57,6 +58,7 @@ class DynamicIslandOverlayService : Service() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 2
+            minWidth = (112 * density).toInt()
             maxWidth = (320 * density).toInt()
             ellipsize = TextUtils.TruncateAt.END
             setPadding((20 * density).toInt(), (11 * density).toInt(),
@@ -93,11 +95,41 @@ class DynamicIslandOverlayService : Service() {
         }
 
         islandView = view
-        runCatching { windowManager?.addView(view, params) }
-            .onFailure {
-                islandView = null
-                stopSelf()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            view.setOnApplyWindowInsetsListener { targetView, insets ->
+                val cutout = insets.displayCutout
+                val displayWidth = resources.displayMetrics.widthPixels
+                val cameraCutout = cutout?.boundingRects
+                    ?.filter { it.top <= (64 * density).toInt() }
+                    ?.minByOrNull { rect ->
+                        kotlin.math.abs(rect.centerX() - displayWidth / 2) + rect.top * 2
+                    }
+
+                if (cameraCutout != null) {
+                    targetView.post {
+                        val currentParams = targetView.layoutParams as? WindowManager.LayoutParams
+                            ?: return@post
+                        val centeredY = (cameraCutout.centerY() - targetView.height / 2)
+                            .coerceAtLeast(0)
+                        if (currentParams.y != centeredY) {
+                            currentParams.y = centeredY
+                            runCatching {
+                                windowManager?.updateViewLayout(targetView, currentParams)
+                            }
+                        }
+                    }
+                }
+                insets
             }
+        }
+
+        runCatching {
+            windowManager?.addView(view, params)
+            view.requestApplyInsets()
+        }.onFailure {
+            islandView = null
+            stopSelf()
+        }
     }
 
     private fun applyUpdate(update: NotificationUpdate) {

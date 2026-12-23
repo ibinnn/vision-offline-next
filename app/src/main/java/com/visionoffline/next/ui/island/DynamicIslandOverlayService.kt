@@ -1544,13 +1544,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
 
     private fun islandCollapsedWidthDp(): Int =
-        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_width", COLLAPSED_WIDTH_DP).coerceIn(140, 220)
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_width", COLLAPSED_WIDTH_DP).coerceIn(110, 220)
 
     private fun islandCollapsedHeightDp(): Int =
-        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_height", HEADER_HEIGHT_DP).coerceIn(36, 60)
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_height", HEADER_HEIGHT_DP).coerceIn(30, 60)
 
     private fun islandExpandedWidthDp(): Int =
-        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("expanded_width", MAX_WIDTH_DP).coerceIn(280, 390)
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("expanded_width", MAX_WIDTH_DP).coerceIn(240, 390)
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()

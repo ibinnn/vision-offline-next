@@ -171,7 +171,9 @@ class VisionNotificationListener : NotificationListenerService() {
             Notification.MessagingStyle.Message
                 .getMessagesFromBundleArray(rawMessages)
                 .lastOrNull { !it.text.isNullOrBlank() }
-                ?.person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { message ->
+                    (message.senderPerson?.name ?: message.sender)?.toString()?.trim()
+                }?.takeIf { it.isNotEmpty() }
         }.getOrNull()
     }
 

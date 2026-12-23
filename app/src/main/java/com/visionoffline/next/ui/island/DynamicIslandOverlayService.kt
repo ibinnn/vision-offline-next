@@ -100,7 +100,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private val mediaProgressTicker = object : Runnable {
         override fun run() {
             updateMediaProgress()
-            if (mediaCard?.visibility == View.VISIBLE) mainHandler.postDelayed(this, 500L)
+            if (mediaCard?.visibility == View.VISIBLE) mainHandler.postDelayed(this, 1000L)
         }
     }
     private var mediaCallback: MediaController.Callback? = null
@@ -737,8 +737,25 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val startHeight = params.height
         val startHeaderWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
 
+        // Resize the system overlay only once when opening and once when closing.
+        // Per-frame WindowManager updates are expensive and can cause visible jank.
+        if (value) {
+            params.width = targetWidth
+            params.height = targetHeight
+            runCatching { windowManager?.updateViewLayout(frame, params) }
+        }
+
+        val headerTargetScale = if (value) 1f else
+            (targetHeaderWidth.toFloat() / startHeaderWidth.coerceAtLeast(1)).coerceIn(0.1f, 1f)
+        if (value) {
+            val lp = heading.layoutParams as FrameLayout.LayoutParams
+            lp.width = targetHeaderWidth
+            heading.layoutParams = lp
+            heading.scaleX = (startHeaderWidth.toFloat() / targetHeaderWidth).coerceIn(0.1f, 1f)
+        }
+
         sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (value) 360L else 260L
+            duration = if (value) 320L else 230L
             interpolator = PathInterpolator(
                 if (value) 0.16f else 0.4f,
                 if (value) 1.0f else 0f,
@@ -747,12 +764,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
             )
             addUpdateListener { animator ->
                 val fraction = animator.animatedValue as Float
-                params.width = (startWidth + (targetWidth - startWidth) * fraction).toInt()
-                params.height = (startHeight + (targetHeight - startHeight) * fraction).toInt()
-                val lp = heading.layoutParams as FrameLayout.LayoutParams
-                lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
-                heading.layoutParams = lp
-                runCatching { windowManager?.updateViewLayout(frame, params) }
+                heading.scaleX = if (value) {
+                    (startHeaderWidth.toFloat() / targetHeaderWidth +
+                        (1f - startHeaderWidth.toFloat() / targetHeaderWidth) * fraction).coerceIn(0.1f, 1f)
+                } else {
+                    1f + (headerTargetScale - 1f) * fraction
+                }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
@@ -761,6 +778,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     val lp = heading.layoutParams as FrameLayout.LayoutParams
                     lp.width = targetHeaderWidth
                     heading.layoutParams = lp
+                    heading.scaleX = 1f
                     runCatching { windowManager?.updateViewLayout(frame, params) }
                     if (!value) {
                         details.visibility = View.GONE

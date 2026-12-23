@@ -1054,8 +1054,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         updateMediaProgress()
         if (active) mainHandler.removeCallbacks(mediaProgressTicker)
         if (active) mainHandler.post(mediaProgressTicker)
-        if (active && !expanded) setExpanded(true)
-        else if (wasActive && !active && expanded && !replyMode) {
+        if (wasActive && !active && expanded && !replyMode) {
             mainHandler.postDelayed({
                 if (!isMediaSessionActive() && expanded && !replyMode) setExpanded(false)
             }, 170L)
@@ -1093,12 +1092,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 currentEvent = preferredNotificationEvent()
                 if (replyMode) exitReplyMode()
                 renderEvent()
-                // Progress updates refresh the ring in-place; they must not reopen
-                // the island for every downloaded megabyte.
-                if (update.event.downloadProgress != null || update.event.downloadProgressIndeterminate) return
+                // Keep the island compact until the user taps it. Progress updates
+                // refresh the download ring in place without opening the panel.
                 mainHandler.removeCallbacks(notificationCollapse)
-                setExpanded(true)
-                mainHandler.postDelayed(notificationCollapse, 4500L)
+                if (expanded) resizeExpandedPanel()
             }
             NotificationChange.REMOVED -> {
                 if (currentEvent?.key == update.event.key) {

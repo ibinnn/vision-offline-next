@@ -1126,6 +1126,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val base = event?.chronometerBaseMillis
         if (base == null || isMediaSessionActive()) {
             titleView?.text = ""
+            titleView?.gravity = Gravity.CENTER
+            titleView?.setPadding(0, 0, 0, 0)
             mainHandler.removeCallbacks(notificationTimerTicker)
             return
         }
@@ -1133,6 +1135,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val millis = if (event.chronometerCountDown) (base - now).coerceAtLeast(0L)
             else (now - base).coerceAtLeast(0L)
         val totalSeconds = millis / 1000L
+        titleView?.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        titleView?.setPadding(0, 0, dp(9), 0)
         titleView?.text = if (totalSeconds >= 3600L) {
             String.format(Locale.getDefault(), "%d:%02d:%02d", totalSeconds / 3600L, (totalSeconds / 60L) % 60L, totalSeconds % 60L)
         } else {
@@ -1512,6 +1516,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
 private class DownloadProgressView(context: android.content.Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414854.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.4f }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.4f; strokeCap = Paint.Cap.ROUND }
+    private val percentText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        textSize = 7f * resources.displayMetrics.density
+        typeface = Typeface.create("sans-serif-bold", Typeface.BOLD)
+    }
     private val bounds = RectF()
     private var fraction = 0f
     private var indeterminate = false
@@ -1526,6 +1536,12 @@ private class DownloadProgressView(context: android.content.Context) : View(cont
         bounds.set(inset, inset, width - inset, height - inset)
         canvas.drawArc(bounds, 0f, 360f, false, track)
         canvas.drawArc(bounds, -90f, if (indeterminate) 105f else 360f * fraction, false, arc)
+        if (!indeterminate) {
+            val label = "${(fraction * 100f).toInt()}%"
+            val metrics = percentText.fontMetrics
+            val baseline = height / 2f - (metrics.ascent + metrics.descent) / 2f
+            canvas.drawText(label, width / 2f, baseline, percentText)
+        }
     }
 }
 

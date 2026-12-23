@@ -1099,8 +1099,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         glanceContainer?.visibility = if (mediaActive || event != null) View.GONE else View.VISIBLE
         bodyView?.visibility = if (event == null) View.GONE else View.VISIBLE
-        bodyView?.text = event?.text?.takeIf { it.isNotBlank() }
-            ?: "Notifikasi dari " + (event?.packageName ?: "aplikasi")
+        bodyView?.text = event?.let { item ->
+            val heading = item.senderName?.takeIf { it.isNotBlank() }
+                ?: item.title?.takeIf { it.isNotBlank() }
+            listOfNotNull(heading, item.text?.takeIf { it.isNotBlank() })
+                .distinct().joinToString("\\n")
+                .ifBlank { "Notifikasi dari ${item.packageName}" }
+        } ?: "Tidak ada notifikasi"
 
         val canReply = event?.let { NotificationActionStore.get(it.key) }?.remoteInputs
             ?.any { it.allowFreeFormInput } == true
@@ -1113,7 +1118,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val view = downloadProgressView ?: return
         val progress = event?.downloadProgress
         val max = event?.downloadProgressMax
-        if (progress == null && event?.downloadProgressIndeterminate != true) {
+        if (event?.isDownload != true ||
+            (progress == null && event.downloadProgressIndeterminate != true)) {
             view.visibility = View.GONE
             return
         }

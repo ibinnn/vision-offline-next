@@ -82,6 +82,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var glanceMonth: YearMonth = YearMonth.now()
     private var glanceSelectedDate: LocalDate = LocalDate.now()
     private var glanceDots: TextView? = null
+    private var dashboardPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var currentEvent: NotificationEvent? = null
     private var expanded = false
@@ -122,7 +123,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
         renderEvent()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // A tap on another app's clickable control is treated as an outside tap.
+        // FLAG_WATCH_OUTSIDE_TOUCH below handles blank-area taps without blocking the app underneath.
+        if (expanded && !replyMode && event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            event.packageName?.toString() != packageName) {
+            mainHandler.post { if (expanded && !replyMode) setExpanded(false) }
+        }
+    }
 
     override fun onInterrupt() = Unit
 
@@ -241,10 +249,53 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         actions.addView(cancel)
         actions.addView(send)
-        val glance = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            setPadding(0, 0, 0, dp(4))
+        val glance = object : LinearLayout(this) {
+            private var downX = 0f
+            private var downY = 0f
+            private var swipeTarget = 0
+
+            init {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+                setPadding(0, 0, 0, dp(4))
+            }
+
+            override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.x
+                        downY = event.y
+                        swipeTarget = glancePage
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        if (kotlin.math.abs(dx) > dp(38) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                            return true
+                        }
+                    }
+                }
+                return super.onInterceptTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> return true
+                    MotionEvent.ACTION_UP -> {
+                        val dx = event.x - downX
+                        if (kotlin.math.abs(dx) > dp(38)) showGlancePage(if (dx < 0) 1 else 0)
+                        performClick()
+                        return true
+                    }
+                    MotionEvent.ACTION_CANCEL -> return true
+                }
+                return true
+            }
+
+            override fun performClick(): Boolean {
+                super.performClick()
+                return true
+            }
         }
         val dash = buildDashboardPage()
         val calendar = buildCalendarPage()
@@ -358,6 +409,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -368,6 +420,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
+        }
+
+        frame.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && expanded && !replyMode) {
+                setExpanded(false)
+                true
+            } else false
         }
 
         root = frame
@@ -384,6 +443,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
         windowParams = params
 
         runCatching { windowManager?.addView(frame, params) }
+            .onSuccess {
+                val prefs = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
+                dashboardPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                    if (key?.startsWith("tile_") == true) mainHandler.post { refreshDashboardTiles() }
+                }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
+            }
             .onFailure {
                 root = null
                 stopSelf()
@@ -1057,6 +1122,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         mainHandler.removeCallbacks(notificationCollapse)
         if (replyMode) exitReplyMode()
         NotificationEventStore.removeObserver(observer)
+        dashboardPrefsListener?.let { listener ->
+            getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(listener)
+        }
+        dashboardPrefsListener = null
         sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }
         mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
         mainHandler.removeCallbacks(mediaProgressTicker)

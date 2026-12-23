@@ -2,6 +2,16 @@ package com.visionoffline.next.ui.island
 
 import android.animation.ValueAnimator
 import android.app.Notification
+import android.app.ActivityManager
+import android.os.BatteryManager
+import android.content.IntentFilter
+import android.provider.CalendarContract
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.RemoteInput
@@ -55,6 +65,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var sendButton: Button? = null
     private var cancelButton: Button? = null
     private var replyActions: LinearLayout? = null
+    private var glanceContainer: LinearLayout? = null
+    private var glanceDashboard: LinearLayout? = null
+    private var glanceCalendar: LinearLayout? = null
+    private var glancePage = 0
+    private var glanceMonth: YearMonth = YearMonth.now()
+    private var glanceSelectedDate: LocalDate = LocalDate.now()
+    private var glanceDots: TextView? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var currentEvent: NotificationEvent? = null
     private var expanded = false
@@ -203,6 +220,44 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         actions.addView(cancel)
         actions.addView(send)
+        val glance = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(4))
+        }
+        val dash = buildDashboardPage()
+        val calendar = buildCalendarPage()
+        glance.addView(dash, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        glance.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val dots = TextView(this).apply {
+            text = "●   ○"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(5), 0, 0)
+            setOnClickListener { showGlancePage((glancePage + 1) % 2) }
+        }
+        glance.addView(dots)
+        glance.setOnTouchListener(object : View.OnTouchListener {
+            var downX = 0f
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downX = event.x; return true }
+                    MotionEvent.ACTION_UP -> {
+                        val dx = event.x - downX
+                        if (kotlin.math.abs(dx) > dp(35)) showGlancePage(if (dx < 0) 1 else 0)
+                        return true
+                    }
+                }
+                return true
+            }
+        })
+        glanceContainer = glance
+        glanceDashboard = dash
+        glanceCalendar = calendar
+        glanceDots = dots
+
+        details.addView(glance)
         details.addView(body)
         details.addView(reply, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -263,6 +318,166 @@ class DynamicIslandOverlayService : AccessibilityService() {
             }
     }
 
+    private fun buildDashboardPage(): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(2))
+            background = rounded(Color.BLACK, dp(24).toFloat(), 0xFF262A35.toInt())
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val date = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 16f
+            text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE dd MMM", Locale.getDefault()))
+            layoutParams = LinearLayout.LayoutParams(0, dp(28), 1f)
+        }
+        val battery = TextView(this).apply {
+            val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            text = if (level >= 0 && scale > 0) "⚡ ${level * 100 / scale}%" else "Battery"
+            setTextColor(0xFF59D77A.toInt()); textSize = 15f
+        }
+        top.addView(date); top.addView(battery); page.addView(top)
+        val clock = TextView(this).apply {
+            text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
+            setTextColor(Color.WHITE); textSize = 48f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setPadding(0, dp(4), 0, 0)
+        }
+        page.addView(clock)
+        val memory = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
+        val ram = TextView(this).apply {
+            text = String.format(Locale.getDefault(), "%.1f GB free", memInfo.availMem / (1024.0 * 1024 * 1024))
+            setTextColor(0xFFB8BBC5.toInt()); textSize = 12f
+        }
+        page.addView(ram)
+        val event = TextView(this).apply {
+            val allowed = ContextCompat.checkSelfPermission(this@DynamicIslandOverlayService, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+            text = if (!allowed) "▦  Tap to allow calendar access" else "▦  ${nextCalendarEvent() ?: "No upcoming events"}"
+            setTextColor(0xFFD0D1D8.toInt()); textSize = 14f
+            background = rounded(0xFF292A30.toInt(), dp(20).toFloat(), 0xFF393B45.toInt())
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            setOnClickListener { openAppForCalendarPermission() }
+        }
+        val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        eventLp.topMargin = dp(9); page.addView(event, eventLp)
+        val shortcuts = TextView(this).apply {
+            text = "   ▣          ⊖          ◎          ☾"
+            textSize = 21f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = rounded(0xFF30313B.toInt(), dp(22).toFloat(), 0xFF414451.toInt())
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        val shortcutLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        shortcutLp.topMargin = dp(8); page.addView(shortcuts, shortcutLp)
+        return page
+    }
+
+    private fun buildCalendarPage(): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(5), dp(8), dp(4))
+            background = rounded(Color.BLACK, dp(24).toFloat(), 0xFF262A35.toInt())
+        }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val monthLabel = TextView(this).apply {
+            text = glanceMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+            setTextColor(Color.WHITE); textSize = 17f; tag = "month"
+            layoutParams = LinearLayout.LayoutParams(0, dp(30), 1f)
+        }
+        val previous = TextView(this).apply {
+            text = "‹"; textSize = 28f; setTextColor(Color.LTGRAY); setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener { glanceMonth = glanceMonth.minusMonths(1); refreshCalendarPage() }
+        }
+        val next = TextView(this).apply {
+            text = "›"; textSize = 28f; setTextColor(Color.LTGRAY); setPadding(dp(10), 0, dp(5), 0)
+            setOnClickListener { glanceMonth = glanceMonth.plusMonths(1); refreshCalendarPage() }
+        }
+        heading.addView(monthLabel); heading.addView(previous); heading.addView(next); page.addView(heading)
+        val days = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("M","T","W","T","F","S","S").forEach { label ->
+            days.addView(TextView(this).apply {
+                text = label; textSize = 11f; gravity = Gravity.CENTER; setTextColor(0xFF888B94.toInt())
+            }, LinearLayout.LayoutParams(0, dp(22), 1f))
+        }
+        page.addView(days)
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "grid" }
+        page.addView(grid)
+        val agenda = TextView(this).apply {
+            text = "▦  Tap to allow calendar access"
+            textSize = 12f; setTextColor(0xFFB8BBC5.toInt()); tag = "agenda"
+            setPadding(0, dp(8), 0, 0)
+            setOnClickListener { openAppForCalendarPermission() }
+        }
+        page.addView(agenda)
+        refreshCalendarPage()
+        return page
+    }
+
+    private fun refreshCalendarPage() {
+        val page = glanceCalendar ?: return
+        (page.findViewWithTag<TextView>("month"))?.text =
+            glanceMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+        val grid = page.findViewWithTag<LinearLayout>("grid") ?: return
+        grid.removeAllViews()
+        val offset = glanceMonth.atDay(1).dayOfWeek.value - 1
+        val cells = List(offset) { 0 } + (1..glanceMonth.lengthOfMonth()).toList()
+        cells.chunked(7).forEach { week ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            week.forEach { day ->
+                val cell = TextView(this).apply {
+                    gravity = Gravity.CENTER
+                    textSize = 13f
+                    if (day == 0) text = "" else {
+                        val date = glanceMonth.atDay(day)
+                        text = day.toString()
+                        setTextColor(if (date == glanceSelectedDate) Color.WHITE else if (date.dayOfWeek.value >= 6) 0xFF777B85.toInt() else Color.WHITE)
+                        if (date == glanceSelectedDate) background = rounded(0xFF1685F8.toInt(), dp(24).toFloat(), 0xFF1685F8.toInt())
+                        setOnClickListener {
+                            glanceSelectedDate = date
+                            refreshCalendarPage()
+                        }
+                    }
+                }
+                row.addView(cell, LinearLayout.LayoutParams(0, dp(30), 1f))
+            }
+            repeat(7 - week.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(30), 1f)) }
+            grid.addView(row)
+        }
+        page.findViewWithTag<TextView>("agenda")?.text =
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
+                "▦  Agenda ${glanceSelectedDate.format(DateTimeFormatter.ofPattern("dd MMM", Locale.getDefault()))}"
+            else "▦  Tap to allow calendar access"
+    }
+
+    private fun showGlancePage(index: Int) {
+        glancePage = index.coerceIn(0, 1)
+        glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
+        glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
+        glanceDots?.text = if (glancePage == 0) "●   ○" else "○   ●"
+        if (glancePage == 1) refreshCalendarPage()
+    }
+
+    private fun nextCalendarEvent(): String? {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            val now = System.currentTimeMillis()
+            val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().apply {
+                appendPath(now.toString()); appendPath((now + 90L * 86400000L).toString())
+            }.build()
+            contentResolver.query(uri, arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN),
+                "${CalendarContract.Instances.BEGIN} >= ?", arrayOf(now.toString()), "${CalendarContract.Instances.BEGIN} ASC")?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
+    private fun openAppForCalendarPermission() {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }
+        Toast.makeText(this, "Izinkan akses kalender dari aplikasi", Toast.LENGTH_SHORT).show()
+    }
+
     private fun applyUpdate(update: NotificationUpdate) {
         when (update.change) {
             NotificationChange.POSTED -> {
@@ -288,6 +503,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
             ?: event?.packageName
             ?: "VISION OFFLINE"
 
+        glanceContainer?.visibility = if (event == null) View.VISIBLE else View.GONE
+        bodyView?.visibility = if (event == null) View.GONE else View.VISIBLE
         bodyView?.text = event?.text?.takeIf { it.isNotBlank() }
             ?: "Notifikasi dari " + (event?.packageName ?: "aplikasi")
 
@@ -313,7 +530,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         details.animate().cancel()
 
         val targetWidth = dp(if (value) MAX_WIDTH_DP else COLLAPSED_WIDTH_DP)
-        val targetHeight = dp(if (value) INFO_EXPANDED_HEIGHT_DP else HEADER_HEIGHT_DP)
+        val targetHeight = dp(if (value) GLANCE_EXPANDED_HEIGHT_DP else HEADER_HEIGHT_DP)
         val targetHeaderWidth = targetWidth
 
         if (value) {
@@ -504,6 +721,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         const val MAX_WIDTH_DP = 292
         const val HEADER_HEIGHT_DP = 44
         const val INFO_EXPANDED_HEIGHT_DP = 220
+        const val GLANCE_EXPANDED_HEIGHT_DP = 250
         const val REPLY_EXPANDED_HEIGHT_DP = 300
     }
 }

@@ -879,6 +879,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun applyUpdate(update: NotificationUpdate) {
+        updateNotificationCount()
         when (update.change) {
             NotificationChange.POSTED -> {
                 currentEvent = update.event
@@ -904,12 +905,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun renderEvent() {
         val event = currentEvent
-        val activeCount = NotificationEventStore.activeSnapshot().size
-        notificationCountView?.apply {
-            text = if (activeCount > 1) activeCount.toString() else ""
-            visibility = if (activeCount > 1) View.VISIBLE else View.GONE
-            contentDescription = if (activeCount > 1) "$activeCount notifikasi aktif" else null
-        }
+        updateNotificationCount()
         val mediaActive = isMediaSessionActive()
         updateIslandAppIcon(if (mediaActive) mediaController?.packageName else event?.packageName)
         titleView?.text = event?.title?.takeIf { it.isNotBlank() }
@@ -940,6 +936,15 @@ class DynamicIslandOverlayService : AccessibilityService() {
         isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
         currentEvent != null -> INFO_EXPANDED_HEIGHT_DP
         else -> GLANCE_EXPANDED_HEIGHT_DP
+    }
+
+    private fun updateNotificationCount() {
+        val activeCount = NotificationEventStore.activeSnapshot().size
+        notificationCountView?.apply {
+            text = if (activeCount > 1) activeCount.toString() else ""
+            visibility = if (activeCount > 1) View.VISIBLE else View.GONE
+            contentDescription = if (activeCount > 1) "$activeCount notifikasi aktif" else null
+        }
     }
 
     private fun updateIslandAppIcon(packageName: String?) {

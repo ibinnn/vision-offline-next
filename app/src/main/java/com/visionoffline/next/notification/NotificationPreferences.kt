@@ -19,6 +19,9 @@ object NotificationPreferences {
         preferences(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
+    fun blockedPackages(context: Context): Set<String> =
+        preferences(context).getStringSet(KEY_BLOCKED_PACKAGES, emptySet()).orEmpty().toSet()
+
     fun isPackageBlocked(context: Context, packageName: String): Boolean =
         preferences(context).getStringSet(KEY_BLOCKED_PACKAGES, emptySet())
             ?.contains(packageName) == true

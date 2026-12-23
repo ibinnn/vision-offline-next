@@ -10,10 +10,11 @@ Proyek Android Vision Offline yang dibangun ulang secara bertahap dengan Kotlin.
 ## Status saat ini
 - [x] Repository dan fondasi Android Kotlin dibuat.
 - [x] Penerimaan notifikasi, rekonsiliasi notifikasi aktif, dan event store dalam memori.
-- [x] Preferensi notifikasi lokal: sakelar global dan daftar paket yang diblokir.
+- [x] Preferensi notifikasi lokal: sakelar global dan daftar paket yang diblokir (API penyimpanan tersedia).
+- [x] UI onboarding akses notifikasi dan sakelar global notifikasi.
 - [x] Prototipe Dynamic Island Compose terhubung ke event notifikasi pada layar utama.
 - [x] Inventaris awal kelas aplikasi dan peta permission didokumentasikan.
-- [ ] Deduplikasi signature dan UI pengaturan notifikasi.
+- [ ] UI daftar aplikasi yang diblokir dan deduplikasi signature.
 - [ ] Overlay WindowManager di atas aplikasi lain dan penyesuaian cutout perangkat.
 - [ ] Implementasi panggilan, alarm, ongoing/live notification, media, OTP, dan inline reply.
 - [ ] Pemetaan lengkap semua fitur, build Gradle, dan pengujian perangkat.
@@ -26,3 +27,6 @@ Proyek Android Vision Offline yang dibangun ulang secara bertahap dengan Kotlin.
 
 ## Prinsip implementasi
 Setiap fitur ditelusuri dan ditulis ulang dalam Kotlin yang terawat. Kode hasil dekompilasi tidak digunakan sebagai kode produksi. Permission diminta sesuai kebutuhan fitur dan dengan penjelasan yang jelas. Tidak ada SDK iklan atau sistem pembayaran dalam aplikasi.
+
+## Status pengujian
+Belum ada APK yang dinyatakan siap dipasang. Build Gradle dan pengujian di perangkat fisik masih diperlukan sebelum tahap uji pengguna.

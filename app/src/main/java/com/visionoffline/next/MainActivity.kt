@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,6 +54,9 @@ class MainActivity : ComponentActivity() {
     private var launcherApps by mutableStateOf(emptyList<LauncherApp>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
     private var dashboardTiles by mutableStateOf(listOf("dnd", "wifi", "bluetooth", "calendar"))
+    private var islandWidthDp by mutableStateOf(168)
+    private var islandHeightDp by mutableStateOf(44)
+    private var islandExpandedWidthDp by mutableStateOf(352)
 
     private fun loadDashboardTiles(): List<String> = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
         .let { prefs -> (0..3).map { prefs.getString("tile_$it", listOf("dnd", "wifi", "bluetooth", "calendar")[it]) ?: "dnd" } }
@@ -72,6 +76,17 @@ class MainActivity : ComponentActivity() {
                 launcherApps = launcherApps,
                 blockedPackages = blockedPackages,
                 dashboardTiles = dashboardTiles,
+                islandWidthDp = islandWidthDp,
+                islandHeightDp = islandHeightDp,
+                islandExpandedWidthDp = islandExpandedWidthDp,
+                onIslandSizeChange = { key, value ->
+                    getSharedPreferences("vision_island_size", MODE_PRIVATE).edit().putInt(key, value).apply()
+                    when (key) {
+                        "collapsed_width" -> islandWidthDp = value
+                        "collapsed_height" -> islandHeightDp = value
+                        "expanded_width" -> islandExpandedWidthDp = value
+                    }
+                },
                 onDashboardTileChange = { index, id ->
                     getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE).edit().putString("tile_$index", id).apply()
                     dashboardTiles = dashboardTiles.toMutableList().also { it[index] = id }
@@ -151,6 +166,11 @@ class MainActivity : ComponentActivity() {
         blockedPackages = getSharedPreferences("vision_notification_preferences", MODE_PRIVATE)
             .getStringSet("notif_blocked", emptySet()).orEmpty().toSet()
         dashboardTiles = loadDashboardTiles()
+        getSharedPreferences("vision_island_size", MODE_PRIVATE).let { prefs ->
+            islandWidthDp = prefs.getInt("collapsed_width", 168).coerceIn(140, 220)
+            islandHeightDp = prefs.getInt("collapsed_height", 44).coerceIn(36, 60)
+            islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(280, 390)
+        }
         launcherApps = loadLauncherApps()
     }
 }
@@ -252,6 +272,28 @@ private fun SettingsGroup(title: String, subtitle: String, content: @Composable 
 }
 
 
+@Composable
+private fun IslandSizeSettings(
+    widthDp: Int,
+    heightDp: Int,
+    expandedWidthDp: Int,
+    onSizeChange: (String, Int) -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Ukuran Dynamic Island", style = MaterialTheme.typography.titleMedium)
+            Text("Atur ukuran tampilan normal dan panel saat dibuka. Perubahan tersimpan otomatis.")
+            Text("Lebar saat tertutup: $widthDp dp")
+            Slider(value = widthDp.toFloat(), onValueChange = { onSizeChange("collapsed_width", it.toInt()) }, valueRange = 140f..220f, steps = 7)
+            Text("Tinggi saat tertutup: $heightDp dp")
+            Slider(value = heightDp.toFloat(), onValueChange = { onSizeChange("collapsed_height", it.toInt()) }, valueRange = 36f..60f, steps = 5)
+            Text("Lebar saat dibuka: $expandedWidthDp dp")
+            Slider(value = expandedWidthDp.toFloat(), onValueChange = { onSizeChange("expanded_width", it.toInt()) }, valueRange = 280f..390f, steps = 10)
+        }
+    }
+}
+
+
 private data class LauncherApp(val packageName: String, val label: String)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -267,6 +309,10 @@ private fun VisionOfflineApp(
     launcherApps: List<LauncherApp>,
     blockedPackages: Set<String>,
     dashboardTiles: List<String>,
+    islandWidthDp: Int,
+    islandHeightDp: Int,
+    islandExpandedWidthDp: Int,
+    onIslandSizeChange: (String, Int) -> Unit,
     onDashboardTileChange: (Int, String) -> Unit,
     onPackageBlockedChange: (LauncherApp, Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -349,7 +395,8 @@ private fun VisionOfflineApp(
                     }
                     }
 
-                    SettingsGroup("Dynamic Island", "Aktifkan dan kelola layanan overlay") {
+                    SettingsGroup("Dynamic Island", "Aktifkan, kelola, dan sesuaikan ukuran") {
+                    IslandSizeSettings(widthDp = islandWidthDp, heightDp = islandHeightDp, expandedWidthDp = islandExpandedWidthDp, onSizeChange = onIslandSizeChange)
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),

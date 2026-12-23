@@ -73,29 +73,13 @@ class MainActivity : ComponentActivity() {
                     notificationsEnabled = enabled
                 },
                 onOpenOverlaySettings = {
-                    runCatching {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                        )
-                    }
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 },
                 onStartOverlay = {
-                    if (Settings.canDrawOverlays(this)) {
-                        runCatching {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                startForegroundService(Intent(this, DynamicIslandOverlayService::class.java))
-                            } else {
-                                startService(Intent(this, DynamicIslandOverlayService::class.java))
-                            }
-                            overlayRequested = true
-                        }
-                    }
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 },
                 onStopOverlay = {
-                    stopService(Intent(this, DynamicIslandOverlayService::class.java))
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     overlayRequested = false
                 }
             )
@@ -228,27 +212,12 @@ private fun VisionOfflineApp(
                         ) {
                             Text("Dynamic Island di atas aplikasi lain", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                when {
-                                    !canDrawOverlays -> "Izin tampil di atas aplikasi lain belum aktif."
-                                    overlayRequested -> "Layanan overlay sudah diminta berjalan. Kirim notifikasi untuk menguji tampilannya."
-                                    else -> "Izin overlay aktif. Jalankan pill untuk menampilkan notifikasi di atas aplikasi lain."
-                                }
+                                "Dynamic Island sekarang memakai layanan Aksesibilitas agar jendelanya dapat menerima sentuhan di area status bar. Aktifkan Vision Offline di daftar layanan Aksesibilitas Android. Untuk mematikan atau menyalakannya kembali, buka pengaturan yang sama."
                             )
-                            if (!canDrawOverlays) {
-                                Button(
-                                    onClick = onOpenOverlaySettings,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Aktifkan izin overlay") }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = onStartOverlay, modifier = Modifier.weight(1f)) {
-                                        Text("Jalankan")
-                                    }
-                                    Button(onClick = onStopOverlay, modifier = Modifier.weight(1f)) {
-                                        Text("Hentikan")
-                                    }
-                                }
-                            }
+                            Button(
+                                onClick = onStartOverlay,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Buka pengaturan Aksesibilitas") }
                         }
                     }
 

@@ -1,0 +1,69 @@
+package com.visionoffline.next.notification
+
+/**
+ * A privacy-conscious, in-memory representation of a notification.
+ *
+ * Message text is kept only in process memory. Do not log this object or persist it
+ * without an explicit user-facing history setting.
+ */
+data class NotificationEvent(
+    val key: String,
+    val packageName: String,
+    val title: String?,
+    val text: String?,
+    val category: String?,
+    val postedAt: Long,
+    val isOngoing: Boolean,
+    val isGroupSummary: Boolean
+)
+
+enum class NotificationChange {
+    POSTED,
+    REMOVED
+}
+
+data class NotificationUpdate(
+    val change: NotificationChange,
+    val event: NotificationEvent
+)
+
+/**
+ * Lightweight in-process event relay. UI/service consumers can subscribe without
+ * binding the notification listener directly to a particular presentation layer.
+ */
+object NotificationEventStore {
+    fun interface Observer {
+        fun onNotificationUpdate(update: NotificationUpdate)
+    }
+
+    private val observers = java.util.concurrent.CopyOnWriteArraySet<Observer>()
+    private val active = LinkedHashMap<String, NotificationEvent>()
+
+    @Synchronized
+    fun activeSnapshot(): List<NotificationEvent> = active.values.toList()
+
+    fun addObserver(observer: Observer) {
+        observers.add(observer)
+    }
+
+    fun removeObserver(observer: Observer) {
+        observers.remove(observer)
+    }
+
+    fun publish(update: NotificationUpdate) {
+        synchronized(this) {
+            when (update.change) {
+                NotificationChange.POSTED -> active[update.event.key] = update.event
+                NotificationChange.REMOVED -> active.remove(update.event.key)
+            }
+        }
+        observers.forEach { observer ->
+            runCatching { observer.onNotificationUpdate(update) }
+        }
+    }
+
+    @Synchronized
+    fun clear() {
+        active.clear()
+    }
+}

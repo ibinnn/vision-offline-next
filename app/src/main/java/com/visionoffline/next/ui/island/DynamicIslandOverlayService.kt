@@ -167,12 +167,70 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val foregroundPackage = event?.packageName?.toString() ?: return
+
+        // Hide every Vision overlay while a recognized banking app is foregrounded.
+        // This is a temporary visual suspension only; it does not stop or modify the bank app.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val shouldHide = isBankingApp(foregroundPackage)
+            if (shouldHide != bankingAppForeground) {
+                bankingAppForeground = shouldHide
+                mainHandler.post {
+                    if (shouldHide) {
+                        mainHandler.removeCallbacks(notificationCollapse)
+                        sizeAnimator?.cancel()
+                        expanded = false
+                        replyMode = false
+                        panel?.visibility = View.GONE
+                        replyInput?.visibility = View.GONE
+                        replyActions?.visibility = View.GONE
+                        root?.visibility = View.INVISIBLE
+                    } else {
+                        root?.visibility = View.VISIBLE
+                        renderEvent()
+                    }
+                }
+            }
+        }
+
         // A tap on another app's clickable control is treated as an outside tap.
-        // FLAG_WATCH_OUTSIDE_TOUCH below handles blank-area taps without blocking the app underneath.
-        if (expanded && !replyMode && event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
-            event.packageName?.toString() != packageName) {
+        if (!bankingAppForeground && expanded && !replyMode &&
+            event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            foregroundPackage != packageName) {
             mainHandler.post { if (expanded && !replyMode) setExpanded(false) }
         }
+    }
+
+    private var bankingAppForeground = false
+
+    private fun isBankingApp(foregroundPackage: String): Boolean {
+        if (foregroundPackage == packageName) return false
+        val packageId = foregroundPackage.lowercase(Locale.ROOT)
+        val knownPackageHints = listOf(
+            "mbank", "mobilebank", "mobile_banking", "bca", "bri", "bni",
+            "mandiri", "btn", "bsi", "cimb", "niaga", "ocbc", "permata",
+            "danamon", "jago", "seabank", "blu", "bank"
+        )
+        if (knownPackageHints.any { packageId.contains(it) }) return true
+
+        val appLabel = runCatching {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getApplicationInfo(foregroundPackage, PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getApplicationInfo(foregroundPackage, 0)
+            }
+            packageManager.getApplicationLabel(info).toString().lowercase(Locale.ROOT)
+        }.getOrDefault("")
+
+        val knownBankLabels = listOf(
+            "bca mobile", "mybca", "bri", "brimo", "bni", "wondr",
+            "livin", "mandiri", "bsi", "bank syariah", "btn mobile",
+            "cimb", "octo", "ocbc", "permata", "danamon", "d-bank",
+            "bank jago", "seabank", "blu by bca", "mobile banking",
+            "m-banking", "mbanking"
+        )
+        return knownBankLabels.any { appLabel.contains(it) }
     }
 
     override fun onInterrupt() = Unit

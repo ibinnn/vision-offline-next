@@ -2,37 +2,30 @@
 
 ## Perilaku yang diverifikasi dari aplikasi referensi
 
-Pemeriksaan `NotifService.smali` dan pemanggilan preferensi di `Prefs.smali` menunjukkan alur berikut:
+Pemeriksaan `NotifService.smali` dan `Prefs.smali` menunjukkan bahwa sumber menerima event posted/removed, menghormati preferensi `notif` dan `notif_blocked`, mengecualikan aplikasi sendiri serta kategori transport, memakai ranking sistem, memulihkan notifikasi aktif setelah tersambung kembali, dan mendeduplikasi konten menggunakan signature per notification key. Sumber juga memiliki jalur khusus untuk OTP, ongoing/live, panggilan, dan alarm yang belum direimplementasikan.
 
-- Menerima notifikasi baru dan notifikasi yang dihapus melalui `NotificationListenerService`.
-- Menghormati sakelar global `notif` dan daftar paket yang dikecualikan `notif_blocked`.
-- Mengecualikan notifikasi milik aplikasi sendiri dan kategori `transport`.
-- Memakai ranking sistem untuk menyaring notifikasi berprioritas rendah, yang tidak cocok dengan interruption filter, atau ambient.
-- Menghindari pemrosesan ulang konten notifikasi yang sama melalui signature.
-- Memulihkan daftar notifikasi aktif setelah listener tersambung kembali.
-- Mengambil judul/pesan dan mendukung pesan terbaru dari notifikasi percakapan.
-- Memiliki jalur khusus untuk OTP, notifikasi ongoing/live, panggilan, dan alarm. Jalur khusus ini belum direimplementasikan pada tahap ini.
+## Implementasi Kotlin saat ini
 
-## Implementasi Kotlin tahap awal
-
-- `VisionNotificationListener` menerima event posted/removed dan merekonsiliasi notifikasi aktif saat listener tersambung.
+- `VisionNotificationListener` menerima event dan merekonsiliasi notifikasi aktif.
 - `NotificationEvent` menormalkan key, package, judul, teks, kategori, waktu, dan status ongoing.
-- `NotificationEventStore` menyimpan snapshot aktif hanya di memori proses dan menyediakan observer untuk lapisan UI.
-- `NotificationPreferences` menyediakan sakelar global dan daftar paket yang diblokir, disimpan lokal di SharedPreferences.
-- UI utama kini memeriksa status akses Notification Listener dari pengaturan aman Android dan memperbarui status saat Activity kembali aktif.
-- Pengguna dapat membuka halaman pengaturan akses notifikasi Android dari aplikasi.
-- Sakelar global di UI terhubung langsung ke `NotificationPreferences`; menonaktifkannya menghentikan event yang lolos filter.
-- Notifikasi terbaru yang diperbarui dipindahkan ke posisi terakhir agar pemilihan notifikasi terbaru tetap benar.
-- Isi pesan tidak ditulis ke log dan tidak disimpan permanen.
-- Listener tidak menghapus notifikasi dari sistem dan belum mengakses action atau inline reply.
+- `NotificationEventStore` menyimpan snapshot hanya di memori dan menyediakan observer.
+- `NotificationPreferences` menyimpan sakelar global dan daftar paket terblokir secara lokal.
+- UI utama memeriksa akses Notification Listener saat Activity kembali aktif.
+- `NotificationSignature` membuat fingerprint dari judul, teks, big text, serta pesan terbaru (waktu dan URI data jika tersedia).
+- Fingerprint disimpan dalam cache memori per notification key; fingerprint sama tidak diterbitkan ulang. Cache dibatasi hingga 300 key.
+- Saat listener tersambung kembali, snapshot lama dibersihkan dan dibangun ulang dari daftar aktif sistem, sekaligus menyemai cache fingerprint.
+- Saat notifikasi dihapus atau tidak eligible, fingerprint key terkait dibuang.
+- Isi pesan tidak ditulis ke log atau disimpan permanen. Listener tidak menghapus notifikasi sistem dan belum menangani inline reply.
 
-## Batasan yang masih terbuka
+## Batas kesetaraan dengan sumber
 
-1. Tambahkan UI daftar aplikasi yang diblokir.
-2. Implementasikan deduplikasi signature sesuai perilaku sumber.
-3. Sambungkan event store ke overlay Dynamic Island di atas aplikasi lain.
-4. Implementasikan deteksi panggilan, alarm, OTP, serta ongoing/live notification.
-5. Telusuri dan implementasikan inline reply secara terpisah setelah jalur `RemoteInput` pada sumber diverifikasi.
-6. Uji ranking dan perilaku notifikasi pada Android/HyperOS target.
+Fingerprint Kotlin meniru tujuan deduplikasi, bukan menjamin kesetaraan byte-for-byte. Token gambar sumber belum dipetakan penuh dan perilaku khusus progress notification masih perlu ditelusuri serta diuji. Jangan menganggap deduplikasi sudah identik sepenuhnya.
 
-Tahap ini adalah fondasi penerimaan event, bukan klaim bahwa seluruh fitur notifikasi sudah selesai. Build Android dan pengujian perangkat masih harus dilakukan.
+## Pekerjaan berikutnya
+
+1. UI daftar aplikasi yang diblokir.
+2. Verifikasi deduplikasi untuk pesan, gambar, dan progress notification.
+3. Uji overlay di perangkat Android/HyperOS.
+4. Implementasikan panggilan, alarm, OTP, ongoing/live, media, dan inline reply setelah tiap alur sumber diverifikasi.
+
+Tahap ini fondasi penerimaan event, bukan klaim seluruh fitur telah selesai. Build dan uji perangkat tetap diperlukan.

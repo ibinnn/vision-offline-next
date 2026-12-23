@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,6 +48,10 @@ class MainActivity : ComponentActivity() {
     private var overlayRequested by mutableStateOf(false)
     private var launcherApps by mutableStateOf(emptyList<LauncherApp>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
+    private var dashboardTiles by mutableStateOf(loadDashboardTiles())
+
+    private fun loadDashboardTiles(): List<String> = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
+        .let { prefs -> (0..3).map { prefs.getString("tile_$it", listOf("dnd", "wifi", "bluetooth", "calendar")[it]) ?: "dnd" } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +64,11 @@ class MainActivity : ComponentActivity() {
                 overlayRequested = overlayRequested,
                 launcherApps = launcherApps,
                 blockedPackages = blockedPackages,
+                dashboardTiles = dashboardTiles,
+                onDashboardTileChange = { index, id ->
+                    getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE).edit().putString("tile_$index", id).apply()
+                    dashboardTiles = dashboardTiles.toMutableList().also { it[index] = id }
+                },
                 onPackageBlockedChange = { app, blocked ->
                     NotificationPreferences.setPackageBlocked(this, app.packageName, blocked)
                     blockedPackages = if (blocked) blockedPackages + app.packageName
@@ -126,6 +137,82 @@ class MainActivity : ComponentActivity() {
         launcherApps = loadLauncherApps()
     }
 }
+ 
+private data class DashboardActionOption(val id: String, val icon: String, val label: String)
+
+private val dashboardActionOptions = listOf(
+    DashboardActionOption("dnd", "☾", "Jangan Ganggu (DND)"),
+    DashboardActionOption("wifi", "◉", "Wi-Fi"),
+    DashboardActionOption("bluetooth", "ᛒ", "Bluetooth"),
+    DashboardActionOption("calendar", "▦", "Kalender"),
+    DashboardActionOption("display", "☼", "Pengaturan layar"),
+    DashboardActionOption("sound", "♫", "Suara & getaran"),
+    DashboardActionOption("battery", "▰", "Baterai & penghemat baterai"),
+    DashboardActionOption("location", "⌖", "Lokasi"),
+    DashboardActionOption("airplane", "✈", "Mode pesawat"),
+    DashboardActionOption("apps", "▣", "Pengaturan aplikasi"),
+    DashboardActionOption("notifications", "♧", "Pengaturan notifikasi"),
+    DashboardActionOption("accessibility", "◉", "Aksesibilitas"),
+    DashboardActionOption("date_time", "◷", "Tanggal & waktu")
+)
+
+@Composable
+private fun DashboardLayoutSettings(
+    selected: List<String>,
+    onSelected: (Int, String) -> Unit
+) {
+    var editingIndex by androidx.compose.runtime.remember { mutableStateOf<Int?>(null) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Pengaturan Dashboard", style = MaterialTheme.typography.titleMedium)
+            Text("Pilih fungsi untuk masing-masing dari 4 tombol di Dynamic Island. Perubahan tersimpan otomatis.")
+            dashboardActionOptions.let { options ->
+                (0..3).forEach { index ->
+                    val current = options.firstOrNull { it.id == selected.getOrNull(index) } ?: options[index]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Layout ${index + 1}", style = MaterialTheme.typography.labelLarge)
+                            Text("${current.icon}  ${current.label}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Button(onClick = { editingIndex = index }) { Text("Ubah") }
+                    }
+                }
+            }
+        }
+    }
+    editingIndex?.let { index ->
+        AlertDialog(
+            onDismissRequest = { editingIndex = null },
+            title = { Text("Pilih fungsi Layout ${index + 1}") },
+            text = {
+                LazyColumn(modifier = Modifier.height(360.dp)) {
+                    items(dashboardActionOptions, key = { it.id }) { option ->
+                        TextButton(
+                            onClick = {
+                                onSelected(index, option.id)
+                                editingIndex = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("${option.icon}   ${option.label}", modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editingIndex = null }) { Text("Tutup") }
+            }
+        )
+    }
+}
+
 
 private data class LauncherApp(val packageName: String, val label: String)
 
@@ -138,6 +225,8 @@ private fun VisionOfflineApp(
     overlayRequested: Boolean,
     launcherApps: List<LauncherApp>,
     blockedPackages: Set<String>,
+    dashboardTiles: List<String>,
+    onDashboardTileChange: (Int, String) -> Unit,
     onPackageBlockedChange: (LauncherApp, Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onNotificationsEnabledChange: (Boolean) -> Unit,
@@ -158,6 +247,11 @@ private fun VisionOfflineApp(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Status dan pengaturan", style = MaterialTheme.typography.headlineSmall)
+
+                DashboardLayoutSettings(
+                    selected = dashboardTiles,
+                    onSelected = onDashboardTileChange
+                )
 
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(

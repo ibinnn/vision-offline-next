@@ -27,6 +27,9 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
@@ -73,6 +76,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var appIconView: ImageView? = null
     private var notificationIconView: ImageView? = null
     private var notificationCountView: TextView? = null
+    private var downloadProgressView: DownloadProgressView? = null
     private var lastMediaActive = false
     private val notificationTimerTicker = object : Runnable {
         override fun run() {
@@ -135,7 +139,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         createOverlay()
         connectMediaSessions()
         NotificationEventStore.addObserver(observer)
-        currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
+        currentEvent = preferredNotificationEvent()
         renderEvent()
     }
 
@@ -203,8 +207,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 leftMargin = dp(5)
             }
         }
+        val downloadProgress = DownloadProgressView(this).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { leftMargin = dp(5); rightMargin = dp(2) }
+        }
+        downloadProgressView = downloadProgress
         heading.addView(appIcon)
         heading.addView(title)
+        heading.addView(downloadProgress)
         heading.addView(notificationIcon)
         heading.addView(notificationCount)
         notificationCountView = notificationCount
@@ -1010,10 +1020,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
             NotificationChange.POSTED -> {
                 currentEvent = preferredNotificationEvent()
                 if (replyMode) exitReplyMode()
-                mainHandler.removeCallbacks(notificationCollapse)
                 renderEvent()
-                // Briefly reveal the incoming notification as part of the island,
-                // then return to the compact pill. The user can tap to reopen it.
+                // Progress updates refresh the ring in-place; they must not reopen
+                // the island for every downloaded megabyte.
+                if (update.event.downloadProgress != null || update.event.downloadProgressIndeterminate) return
+                mainHandler.removeCallbacks(notificationCollapse)
                 setExpanded(true)
                 mainHandler.postDelayed(notificationCollapse, 4500L)
             }
@@ -1033,23 +1044,37 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val event = currentEvent
         updateNotificationCount()
         val mediaActive = isMediaSessionActive()
-        updateIslandAppIcon(if (mediaActive) mediaController?.packageName else event?.packageName)
+        // Communication notifications own the main/left icon. Active media is
+        // shown as the secondary bubble on the right.
+        updateIslandAppIcon(event?.packageName ?: if (mediaActive) mediaController?.packageName else null)
         // Keep the collapsed pill icon-only; only a real notification chronometer
         // (when the source app exposes one) is allowed to occupy the center.
         updateNotificationTimer()
-        updateNotificationAppIcon(if (mediaActive) event?.packageName else null)
+        updateNotificationAppIcon(if (mediaActive) mediaController?.packageName else null)
+        updateDownloadProgress(event)
 
-        glanceContainer?.visibility = if (mediaActive) View.GONE else if (event == null) View.VISIBLE else View.GONE
-        bodyView?.visibility = if (mediaActive || event == null) View.GONE else View.VISIBLE
+        glanceContainer?.visibility = if (mediaActive || event != null) View.GONE else View.VISIBLE
+        bodyView?.visibility = if (event == null) View.GONE else View.VISIBLE
         bodyView?.text = event?.text?.takeIf { it.isNotBlank() }
             ?: "Notifikasi dari " + (event?.packageName ?: "aplikasi")
 
         val canReply = event?.let { NotificationActionStore.get(it.key) }?.remoteInputs
             ?.any { it.allowFreeFormInput } == true
 
-        replyButton?.visibility = if (!mediaActive && canReply && !replyMode) View.VISIBLE else View.GONE
-        unavailableView?.visibility =
-            if (!mediaActive && event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+        replyButton?.visibility = if (canReply && !replyMode) View.VISIBLE else View.GONE
+        unavailableView?.visibility = if (event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+    }
+
+    private fun updateDownloadProgress(event: NotificationEvent?) {
+        val view = downloadProgressView ?: return
+        val progress = event?.downloadProgress
+        val max = event?.downloadProgressMax
+        if (progress == null && event?.downloadProgressIndeterminate != true) {
+            view.visibility = View.GONE
+            return
+        }
+        view.visibility = View.VISIBLE
+        view.setProgress(progress ?: 0, max ?: 100, event?.downloadProgressIndeterminate == true)
     }
 
     private fun updateNotificationTimer() {
@@ -1433,3 +1458,25 @@ class DynamicIslandOverlayService : AccessibilityService() {
         const val REPLY_EXPANDED_HEIGHT_DP = 300
     }
 }
+
+/** Lightweight circular download indicator drawn in the collapsed island. */
+private class DownloadProgressView(context: android.content.Context) : View(context) {
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414854.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.4f }
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.4f; strokeCap = Paint.Cap.ROUND }
+    private val bounds = RectF()
+    private var fraction = 0f
+    private var indeterminate = false
+    fun setProgress(progress: Int, max: Int, isIndeterminate: Boolean) {
+        fraction = if (max > 0) (progress.toFloat() / max).coerceIn(0f, 1f) else 0f
+        indeterminate = isIndeterminate
+        invalidate()
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val inset = arc.strokeWidth + 1f
+        bounds.set(inset, inset, width - inset, height - inset)
+        canvas.drawArc(bounds, 0f, 360f, false, track)
+        canvas.drawArc(bounds, -90f, if (indeterminate) 105f else 360f * fraction, false, arc)
+    }
+}
+

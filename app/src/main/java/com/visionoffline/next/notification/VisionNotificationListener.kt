@@ -154,7 +154,10 @@ class VisionNotificationListener : NotificationListenerService() {
             chronometerBaseMillis = if (
                 extras.getBoolean("android.showChronometer", false) && notification.`when` > 0L
             ) notification.`when` else null,
-            chronometerCountDown = extras.getBoolean("android.chronometerCountDown", false)
+            chronometerCountDown = extras.getBoolean("android.chronometerCountDown", false),
+            downloadProgress = extras.getInt(Notification.EXTRA_PROGRESS, -1).takeIf { it >= 0 },
+            downloadProgressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1).takeIf { it > 0 },
+            downloadProgressIndeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         )
     }
 

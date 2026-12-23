@@ -89,6 +89,14 @@ class DynamicIslandOverlayService : Service() {
             setPadding(dp(14), dp(9), dp(14), dp(9))
             background = rounded(Color.BLACK, dp(18).toFloat())
             visibility = android.view.View.GONE
+            isClickable = true
+            setOnClickListener {
+                if (latestEvent != null) {
+                    expanded = !expanded
+                    render()
+                    scheduleAutoCollapse()
+                }
+            }
         }
 
         val container = LinearLayout(this).apply {
@@ -212,13 +220,10 @@ class DynamicIslandOverlayService : Service() {
             pill.layoutParams = it
         }
 
-        info.text = when {
-            expanded && body != null -> "$title\n$body"
-            body != null -> body
-            else -> event.packageName
-        }
-        info.maxLines = if (expanded) 4 else 2
-        info.visibility = android.view.View.VISIBLE
+        info.text = body ?: event.packageName
+        info.maxLines = 4
+        // Reveal the detail panel only after an explicit tap.
+        info.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {

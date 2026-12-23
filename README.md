@@ -16,9 +16,9 @@ Proyek Android Vision Offline yang dibangun ulang secara bertahap dengan Kotlin.
 - [x] Deduplikasi event berdasarkan fingerprint konten dalam cache memori.
 - [x] Rekonsiliasi listener membangun ulang snapshot dari notifikasi aktif sistem.
 - [x] Workflow GitHub Actions untuk membangun APK debug.
-- [ ] Verifikasi build Gradle dan perbaikan error kompilasi jika ada.
+- [x] Build debug berhasil di GitHub Actions dan enam skenario dasar berhasil diuji pada perangkat POCO.
 - [ ] Uji overlay pada perangkat nyata: cutout/status bar dan HyperOS.
-- [ ] UI daftar aplikasi yang diblokir.
+- [x] UI filter notifikasi per aplikasi melalui daftar aplikasi peluncur.
 - [ ] Penyempurnaan visual/animasi serta fitur panggilan, alarm, media, ongoing/live, OTP, dan inline reply.
 - [ ] Pemetaan lengkap semua fitur dan pengujian perangkat.
 

@@ -1,5 +1,7 @@
 package com.visionoffline.next.ui.island
 
+import android.Manifest
+
 import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.ActivityManager

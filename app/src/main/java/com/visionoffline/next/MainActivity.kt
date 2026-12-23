@@ -2,6 +2,7 @@ package com.visionoffline.next
 
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -30,10 +31,13 @@ import androidx.compose.ui.unit.dp
 import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
 import com.visionoffline.next.ui.island.DynamicIslandHost
+import com.visionoffline.next.ui.island.DynamicIslandOverlayService
 
 class MainActivity : ComponentActivity() {
     private var hasNotificationAccess by mutableStateOf(false)
     private var notificationsEnabled by mutableStateOf(true)
+    private var canDrawOverlays by mutableStateOf(false)
+    private var overlayRequested by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +46,8 @@ class MainActivity : ComponentActivity() {
             VisionOfflineApp(
                 hasNotificationAccess = hasNotificationAccess,
                 notificationsEnabled = notificationsEnabled,
+                canDrawOverlays = canDrawOverlays,
+                overlayRequested = overlayRequested,
                 onOpenNotificationSettings = {
                     runCatching {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -50,6 +56,28 @@ class MainActivity : ComponentActivity() {
                 onNotificationsEnabledChange = { enabled ->
                     NotificationPreferences.setEnabled(this, enabled)
                     notificationsEnabled = enabled
+                },
+                onOpenOverlaySettings = {
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    }
+                },
+                onStartOverlay = {
+                    if (Settings.canDrawOverlays(this)) {
+                        runCatching {
+                            startService(Intent(this, DynamicIslandOverlayService::class.java))
+                            overlayRequested = true
+                        }
+                    }
+                },
+                onStopOverlay = {
+                    stopService(Intent(this, DynamicIslandOverlayService::class.java))
+                    overlayRequested = false
                 }
             )
         }
@@ -73,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
         hasNotificationAccess = enabledListeners.split(':').any { it == expected }
         notificationsEnabled = NotificationPreferences.isEnabled(this)
+        canDrawOverlays = Settings.canDrawOverlays(this)
     }
 }
 
@@ -81,8 +110,13 @@ class MainActivity : ComponentActivity() {
 private fun VisionOfflineApp(
     hasNotificationAccess: Boolean,
     notificationsEnabled: Boolean,
+    canDrawOverlays: Boolean,
+    overlayRequested: Boolean,
     onOpenNotificationSettings: () -> Unit,
-    onNotificationsEnabledChange: (Boolean) -> Unit
+    onNotificationsEnabledChange: (Boolean) -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onStartOverlay: () -> Unit,
+    onStopOverlay: () -> Unit
 ) {
     MaterialTheme {
         Scaffold(
@@ -143,12 +177,39 @@ private fun VisionOfflineApp(
                         }
                     }
 
-                    Text("Dynamic Island", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        "Pratinjau saat ini tampil di dalam aplikasi. Overlay di atas aplikasi lain akan dibuat pada tahap berikutnya."
-                    )
-                    DynamicIslandHost()
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Dynamic Island di atas aplikasi lain", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                when {
+                                    !canDrawOverlays -> "Izin tampil di atas aplikasi lain belum aktif."
+                                    overlayRequested -> "Layanan overlay sudah diminta berjalan. Kirim notifikasi untuk menguji tampilannya."
+                                    else -> "Izin overlay aktif. Jalankan pill untuk menampilkan notifikasi di atas aplikasi lain."
+                                }
+                            )
+                            if (!canDrawOverlays) {
+                                Button(
+                                    onClick = onOpenOverlaySettings,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Aktifkan izin overlay") }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = onStartOverlay, modifier = Modifier.weight(1f)) {
+                                        Text("Jalankan")
+                                    }
+                                    Button(onClick = onStopOverlay, modifier = Modifier.weight(1f)) {
+                                        Text("Hentikan")
+                                    }
+                                }
+                            }
+                        }
+                    }
 
+                    Text("Pratinjau dalam aplikasi", style = MaterialTheme.typography.headlineSmall)
+                    DynamicIslandHost()
                     Text(
                         "Dibangun ulang dengan Kotlin tanpa iklan dan tanpa sistem pembayaran.",
                         style = MaterialTheme.typography.bodySmall

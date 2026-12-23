@@ -126,6 +126,8 @@ class VisionNotificationListener : NotificationListenerService() {
             packageName = sbn.packageName,
             title = title,
             text = extractMessageText(extras),
+            senderName = extractMessageSender(extras),
+            isDownload = isDownloadNotification(sbn.packageName, title, extractMessageText(extras)),
             category = notification.category,
             postedAt = sbn.postTime,
             isOngoing = sbn.isOngoing,
@@ -138,6 +140,39 @@ class VisionNotificationListener : NotificationListenerService() {
             downloadProgressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1).takeIf { it > 0 },
             downloadProgressIndeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         )
+    }
+
+    private fun isDownloadNotification(packageName: String, title: String?, text: String?): Boolean {
+        val pkg = packageName.lowercase(java.util.Locale.ROOT)
+        val knownDownloadPackages = listOf(
+            "com.android.providers.downloads",
+            "com.android.providers.downloads.ui",
+            "com.google.android.apps.chrome",
+            "com.android.chrome",
+            "com.mi.globalbrowser",
+            "com.android.browser",
+            "org.mozilla.firefox",
+            "com.microsoft.emmx",
+            "com.android.vending"
+        )
+        val content = "${title.orEmpty()} ${text.orEmpty()}".lowercase(java.util.Locale.ROOT)
+        val downloadTerms = listOf(
+            "download", "downloading", "unduhan", "mengunduh",
+            "sedang diunduh", "mengunduh file", "download file"
+        )
+        return knownDownloadPackages.any { pkg == it || pkg.startsWith("$it.") } ||
+            downloadTerms.any { content.contains(it) }
+    }
+
+    private fun extractMessageSender(extras: Bundle): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        val rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
+        return runCatching {
+            Notification.MessagingStyle.Message
+                .getMessagesFromBundleArray(rawMessages)
+                .lastOrNull { !it.text.isNullOrBlank() }
+                ?.person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 
     private fun extractMessageText(extras: Bundle): String? {

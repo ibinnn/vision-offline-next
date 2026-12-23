@@ -344,58 +344,73 @@ class DynamicIslandOverlayService : Service() {
         val heading = header ?: return
         val details = panel ?: return
         val params = windowParams ?: return
+
         sizeAnimator?.cancel()
         details.animate().cancel()
 
-        if (value) {
-            params.width = dp(MAX_WIDTH_DP)
-            params.height = dp(INFO_EXPANDED_HEIGHT_DP)
-            runCatching { windowManager?.updateViewLayout(frame, params) }
+        val targetWidth = dp(if (value) MAX_WIDTH_DP else COLLAPSED_WIDTH_DP)
+        val targetHeight = dp(if (value) INFO_EXPANDED_HEIGHT_DP else HEADER_HEIGHT_DP)
+        val targetHeaderWidth = targetWidth
 
+        if (value) {
             details.visibility = View.VISIBLE
             details.alpha = 0f
-            details.translationY = dp(8).toFloat()
+            details.translationY = dp(10).toFloat()
             details.scaleY = 0.97f
-            val currentWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
-            animateHeaderWidth(heading, currentWidth, dp(MAX_WIDTH_DP))
+        }
+
+        val startWidth = params.width
+        val startHeight = params.height
+        val startHeaderWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
+
+        sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (value) 360L else 260L
+            interpolator = PathInterpolator(
+                if (value) 0.16f else 0.4f,
+                if (value) 1.0f else 0f,
+                if (value) 0.3f else 1f,
+                1f
+            )
+            addUpdateListener { animator ->
+                val fraction = animator.animatedValue as Float
+                params.width = (startWidth + (targetWidth - startWidth) * fraction).toInt()
+                params.height = (startHeight + (targetHeight - startHeight) * fraction).toInt()
+                val lp = heading.layoutParams as FrameLayout.LayoutParams
+                lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
+                heading.layoutParams = lp
+                runCatching { windowManager?.updateViewLayout(frame, params) }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    params.width = targetWidth
+                    params.height = targetHeight
+                    val lp = heading.layoutParams as FrameLayout.LayoutParams
+                    lp.width = targetHeaderWidth
+                    heading.layoutParams = lp
+                    runCatching { windowManager?.updateViewLayout(frame, params) }
+                    if (!value) details.visibility = View.GONE
+                }
+            })
+            start()
+        }
+
+        if (value) {
             details.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleY(1f)
-                .setDuration(240L)
+                .setStartDelay(35L)
+                .setDuration(290L)
                 .setInterpolator(PathInterpolator(0.18f, 0.72f, 0.22f, 1f))
                 .start()
         } else {
             details.animate()
                 .alpha(0f)
-                .translationY(dp(6).toFloat())
-                .scaleY(0.98f)
-                .setDuration(150L)
+                .translationY(dp(8).toFloat())
+                .scaleY(0.985f)
+                .setDuration(190L)
                 .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
-                .withEndAction {
-                    details.visibility = View.GONE
-                    params.width = dp(COLLAPSED_WIDTH_DP)
-                    params.height = dp(HEADER_HEIGHT_DP)
-                    runCatching { windowManager?.updateViewLayout(frame, params) }
-                }
                 .start()
-            val currentWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
-            animateHeaderWidth(heading, currentWidth, dp(COLLAPSED_WIDTH_DP))
-        }
-    }
-
-    private fun animateHeaderWidth(view: View, from: Int, to: Int) {
-        sizeAnimator?.cancel()
-        sizeAnimator = ValueAnimator.ofInt(from, to).apply {
-            duration = 260L
-            interpolator = PathInterpolator(0.18f, 0.72f, 0.22f, 1f)
-            addUpdateListener { animator ->
-                val width = animator.animatedValue as Int
-                view.layoutParams = (view.layoutParams as FrameLayout.LayoutParams).apply {
-                    this.width = width
-                }
-            }
-            start()
         }
     }
 

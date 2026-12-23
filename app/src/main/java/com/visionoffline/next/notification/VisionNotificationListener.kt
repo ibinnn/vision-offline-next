@@ -14,9 +14,6 @@ class VisionNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         activeInstance = this
-
-    override fun onListenerConnected() {
-        super.onListenerConnected()
         Log.i(TAG, "Notification listener connected")
         NotificationEventStore.clear()
         NotificationActionStore.clear()

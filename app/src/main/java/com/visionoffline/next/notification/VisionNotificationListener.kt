@@ -152,8 +152,8 @@ class VisionNotificationListener : NotificationListenerService() {
             isOngoing = sbn.isOngoing,
             isGroupSummary = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             chronometerBaseMillis = if (
-                extras.getBoolean("android.showChronometer", false) && notification.when > 0L
-            ) notification.when else null,
+                extras.getBoolean("android.showChronometer", false) && notification.`when` > 0L
+            ) notification.`when` else null,
             chronometerCountDown = extras.getBoolean("android.chronometerCountDown", false)
         )
     }

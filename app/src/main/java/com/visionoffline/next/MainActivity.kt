@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,8 @@ import com.visionoffline.next.ui.island.DynamicIslandOverlayService
 
 class MainActivity : ComponentActivity() {
     private var hasNotificationAccess by mutableStateOf(false)
+    private var accessibilityEnabled by mutableStateOf(false)
+    private var showAccessibilityGuide by mutableStateOf(false)
     private var notificationsEnabled by mutableStateOf(true)
     private var canDrawOverlays by mutableStateOf(false)
     private var overlayRequested by mutableStateOf(false)
@@ -60,6 +63,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             VisionOfflineApp(
                 hasNotificationAccess = hasNotificationAccess,
+                accessibilityEnabled = accessibilityEnabled,
+                showAccessibilityGuide = showAccessibilityGuide,
+                onDismissAccessibilityGuide = { showAccessibilityGuide = false; getSharedPreferences("onboarding", MODE_PRIVATE).edit().putBoolean("accessibility_guide_seen", true).apply() },
                 notificationsEnabled = notificationsEnabled,
                 canDrawOverlays = canDrawOverlays,
                 overlayRequested = overlayRequested,
@@ -86,6 +92,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onOpenOverlaySettings = {
                     runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                },
+                onOpenRestrictedSettings = {
+                    runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:$packageName"))) }
                 },
                 onStartOverlay = {
                     runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -131,6 +140,11 @@ class MainActivity : ComponentActivity() {
         ).flattenToString()
 
         hasNotificationAccess = enabledListeners.split(':').any { it == expected }
+        val enabledAccessibility = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        val accessibilityComponent = ComponentName(this, DynamicIslandOverlayService::class.java).flattenToString()
+        accessibilityEnabled = enabledAccessibility.split(':').any { it.equals(accessibilityComponent, ignoreCase = true) }
+        val onboarding = getSharedPreferences("onboarding", MODE_PRIVATE)
+        if (!accessibilityEnabled && !onboarding.getBoolean("accessibility_guide_seen", false)) showAccessibilityGuide = true
         notificationsEnabled = NotificationPreferences.isEnabled(this)
         canDrawOverlays = Settings.canDrawOverlays(this)
         blockedPackages = getSharedPreferences("vision_notification_preferences", MODE_PRIVATE)
@@ -219,12 +233,33 @@ private fun DashboardLayoutSettings(
 }
 
 
+@Composable
+private fun SettingsGroup(title: String, subtitle: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    var expanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(if (expanded) "−" else "+", style = MaterialTheme.typography.titleLarge)
+            }
+            if (expanded) Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
+    }
+}
+
+
 private data class LauncherApp(val packageName: String, val label: String)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @androidx.compose.runtime.Composable
 private fun VisionOfflineApp(
     hasNotificationAccess: Boolean,
+    accessibilityEnabled: Boolean,
+    showAccessibilityGuide: Boolean,
+    onDismissAccessibilityGuide: () -> Unit,
     notificationsEnabled: Boolean,
     canDrawOverlays: Boolean,
     overlayRequested: Boolean,
@@ -236,10 +271,18 @@ private fun VisionOfflineApp(
     onOpenNotificationSettings: () -> Unit,
     onNotificationsEnabledChange: (Boolean) -> Unit,
     onOpenOverlaySettings: () -> Unit,
+    onOpenRestrictedSettings: () -> Unit,
     onStartOverlay: () -> Unit,
     onStopOverlay: () -> Unit
 ) {
     MaterialTheme {
+        if (showAccessibilityGuide) AlertDialog(
+            onDismissRequest = onDismissAccessibilityGuide,
+            title = { Text("Aktifkan Aksesibilitas") },
+            text = { Text("Agar Dynamic Island dapat tampil dan menerima sentuhan di atas aplikasi lain, aktifkan layanan aplikasi ini pada Pengaturan > Aksesibilitas. Setelah diaktifkan, kembali ke aplikasi.") },
+            confirmButton = { Button(onClick = onOpenOverlaySettings) { Text("Buka pengaturan") } },
+            dismissButton = { TextButton(onClick = onDismissAccessibilityGuide) { Text("Nanti") } }
+        )
         Scaffold(
             topBar = { TopAppBar(title = { Text("Vision Offline") }) }
         ) { padding ->
@@ -253,10 +296,9 @@ private fun VisionOfflineApp(
                 ) {
                     Text("Status dan pengaturan", style = MaterialTheme.typography.headlineSmall)
 
-                DashboardLayoutSettings(
-                    selected = dashboardTiles,
-                    onSelected = onDashboardTileChange
-                )
+                SettingsGroup("Nexa", "Atur empat pintasan dashboard") {
+                    DashboardLayoutSettings(selected = dashboardTiles, onSelected = onDashboardTileChange)
+                }
 
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -311,7 +353,8 @@ private fun VisionOfflineApp(
                         ) {
                             Text("Dynamic Island di atas aplikasi lain", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Dynamic Island sekarang memakai layanan Aksesibilitas agar jendelanya dapat menerima sentuhan di area status bar. Aktifkan Vision Offline di daftar layanan Aksesibilitas Android. Untuk mematikan atau menyalakannya kembali, buka pengaturan yang sama."
+                                if (accessibilityEnabled) "Aksesibilitas aktif. Dynamic Island dapat berjalan di atas aplikasi lain."
+                                else "Aksesibilitas belum aktif. Aktifkan layanan aplikasi ini di daftar layanan Aksesibilitas Android."
                             )
                             Button(
                                 onClick = onStartOverlay,
@@ -355,6 +398,15 @@ private fun VisionOfflineApp(
                                     }
                                 }
                             }
+                        }
+                    }
+
+
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Restricted Settings", style = MaterialTheme.typography.titleMedium)
+                            Text("Jika Android memblokir akses khusus setelah instalasi, buka info aplikasi lalu pilih menu tiga titik > Izinkan setelan terbatas. Android mewajibkan konfirmasi manual; aplikasi tidak dapat menyetujuinya sendiri.")
+                            Button(onClick = onOpenRestrictedSettings, modifier = Modifier.fillMaxWidth()) { Text("Buka info aplikasi") }
                         }
                     }
 

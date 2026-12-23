@@ -8,22 +8,18 @@ Proyek Android Vision Offline yang dibangun ulang secara bertahap dengan Kotlin.
 - Mengutamakan fungsi yang benar, responsivitas, efisiensi baterai, dan kompatibilitas perangkat Android target.
 
 ## Status saat ini
-- [x] Repository dan fondasi Android Kotlin dibuat.
-- [x] Penerimaan notifikasi, rekonsiliasi notifikasi aktif, dan event store dalam memori.
-- [x] Preferensi notifikasi lokal: sakelar global dan daftar paket yang diblokir (API penyimpanan tersedia).
-- [x] UI onboarding akses notifikasi dan sakelar global notifikasi.
-- [x] Prototipe Dynamic Island Compose di dalam aplikasi.
-- [x] Layanan overlay WindowManager native tahap pertama, dengan kontrol izin, jalankan, dan hentikan.
-- [x] Overlay menerima event notifikasi terbaru dari event store dan dapat diperluas saat diketuk.
-- [x] Deduplikasi event berdasarkan fingerprint konten notifikasi, disimpan hanya dalam memori.
-- [x] Rekonsiliasi listener mengosongkan snapshot lama lalu membangun ulang dari notifikasi aktif sistem.
+- [x] Fondasi Android Kotlin, penerimaan notifikasi, rekonsiliasi notifikasi aktif, dan event store dalam memori.
+- [x] Preferensi lokal: sakelar notifikasi global dan API daftar paket yang diblokir.
+- [x] UI onboarding akses notifikasi dan sakelar global.
+- [x] Pratinjau Dynamic Island Compose dan layanan overlay WindowManager native tahap pertama.
+- [x] Overlay menerima event terbaru, dapat diperluas, dan memiliki kontrol izin/jalankan/hentikan.
+- [x] Deduplikasi event berdasarkan fingerprint konten dalam cache memori.
+- [x] Rekonsiliasi listener membangun ulang snapshot dari notifikasi aktif sistem.
 - [x] Workflow GitHub Actions untuk membangun APK debug.
-- [x] Inventaris awal kelas aplikasi dan peta permission didokumentasikan.
 - [ ] Verifikasi build Gradle dan perbaikan error kompilasi jika ada.
-- [ ] Uji overlay pada perangkat nyata, khususnya penempatan terhadap cutout/status bar dan perilaku HyperOS.
+- [ ] Uji overlay pada perangkat nyata: cutout/status bar dan HyperOS.
 - [ ] UI daftar aplikasi yang diblokir.
-- [ ] Penyempurnaan animasi, ukuran, dan perilaku overlay agar mendekati Dynamic Island referensi.
-- [ ] Implementasi panggilan, alarm, ongoing/live notification, media, OTP, dan inline reply.
+- [ ] Penyempurnaan visual/animasi serta fitur panggilan, alarm, media, ongoing/live, OTP, dan inline reply.
 - [ ] Pemetaan lengkap semua fitur dan pengujian perangkat.
 
 ## Dokumentasi
@@ -33,7 +29,7 @@ Proyek Android Vision Offline yang dibangun ulang secara bertahap dengan Kotlin.
 - [Dynamic Island UI dan overlay](docs/DYNAMIC_ISLAND_UI.md)
 
 ## Prinsip implementasi
-Setiap fitur ditelusuri dan ditulis ulang dalam Kotlin yang terawat. Kode hasil dekompilasi tidak digunakan sebagai kode produksi. Permission diminta sesuai kebutuhan fitur dan dengan penjelasan yang jelas. Tidak ada SDK iklan atau sistem pembayaran dalam aplikasi.
+Fitur ditelusuri dan ditulis ulang dalam Kotlin; kode hasil dekompilasi tidak dipakai sebagai kode produksi. Permission diminta sesuai kebutuhan. Tidak ada SDK iklan atau sistem pembayaran.
 
 ## Status pengujian
-Belum ada APK yang dinyatakan siap dipasang. Build Gradle dan pengujian di perangkat fisik masih diperlukan sebelum tahap uji pengguna.
+Belum ada APK yang dinyatakan siap dipasang. Build Android dan pengujian perangkat fisik masih diperlukan.

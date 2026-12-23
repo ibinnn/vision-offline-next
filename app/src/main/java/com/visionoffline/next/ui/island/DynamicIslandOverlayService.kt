@@ -455,7 +455,15 @@ class DynamicIslandOverlayService : AccessibilityService() {
         DashboardTile("wifi", "◉", "Wi-Fi"),
         DashboardTile("bluetooth", "ᛒ", "Bluetooth"),
         DashboardTile("calendar", "▦", "Kalender"),
-        DashboardTile("display", "☼", "Layar")
+        DashboardTile("display", "☼", "Layar"),
+        DashboardTile("sound", "♫", "Suara"),
+        DashboardTile("battery", "▰", "Baterai"),
+        DashboardTile("location", "⌖", "Lokasi"),
+        DashboardTile("airplane", "✈", "Pesawat"),
+        DashboardTile("apps", "▣", "Aplikasi"),
+        DashboardTile("notifications", "♧", "Notifikasi"),
+        DashboardTile("accessibility", "◉", "Aksesibilitas"),
+        DashboardTile("date_time", "◷", "Waktu")
     )
 
     private fun selectedDashboardTile(index: Int): DashboardTile {
@@ -543,6 +551,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
             "bluetooth" -> openSystemPanel(Settings.ACTION_BLUETOOTH_SETTINGS)
             "calendar" -> showGlancePage(1)
             "display" -> openSystemPanel(Settings.ACTION_DISPLAY_SETTINGS)
+            "sound" -> openSystemPanel(Settings.ACTION_SOUND_SETTINGS)
+            "battery" -> openSystemPanel(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            "location" -> openSystemPanel(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            "airplane" -> openSystemPanel(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            "apps" -> openSystemPanel(Settings.ACTION_APPLICATION_SETTINGS)
+            "notifications" -> openSystemPanel(Settings.ACTION_NOTIFICATION_SETTINGS)
+            "accessibility" -> openSystemPanel(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "date_time" -> openSystemPanel(Settings.ACTION_DATE_SETTINGS)
         }
     }
 

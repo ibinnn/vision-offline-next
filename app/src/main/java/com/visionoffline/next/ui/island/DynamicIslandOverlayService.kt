@@ -605,6 +605,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val active = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED ||
             state == PlaybackState.STATE_BUFFERING
         mediaCard?.visibility = if (active) View.VISIBLE else View.GONE
+        // Media playback is its own island mode: never stack the dashboard,
+        // calendar, or notification card underneath the player controls.
+        glanceContainer?.visibility = if (active) View.GONE else if (currentEvent == null) View.VISIBLE else View.GONE
+        bodyView?.visibility = if (active) View.GONE else if (currentEvent != null) View.VISIBLE else View.GONE
+        replyButton?.visibility = if (active) View.GONE else replyButton?.visibility ?: View.GONE
+        unavailableView?.visibility = if (active) View.GONE else unavailableView?.visibility ?: View.GONE
         mediaTitle?.text = title
         mediaArtist?.text = artist
         mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"
@@ -616,9 +622,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         if (active) mainHandler.removeCallbacks(mediaProgressTicker)
         if (active) mainHandler.post(mediaProgressTicker)
         if (active && !expanded) setExpanded(true)
-        if (active) {
-            glanceContainer?.visibility = View.GONE
-        }
+        else if (expanded) resizeExpandedPanel()
     }
 
     private fun updateMediaProgress() {
@@ -675,17 +679,41 @@ class DynamicIslandOverlayService : AccessibilityService() {
             ?: event?.packageName
             ?: "VISION OFFLINE"
 
-        glanceContainer?.visibility = if (event == null) View.VISIBLE else View.GONE
-        bodyView?.visibility = if (event == null) View.GONE else View.VISIBLE
+        val mediaActive = isMediaSessionActive()
+        glanceContainer?.visibility = if (mediaActive) View.GONE else if (event == null) View.VISIBLE else View.GONE
+        bodyView?.visibility = if (mediaActive || event == null) View.GONE else View.VISIBLE
         bodyView?.text = event?.text?.takeIf { it.isNotBlank() }
             ?: "Notifikasi dari " + (event?.packageName ?: "aplikasi")
 
         val canReply = event?.let { NotificationActionStore.get(it.key) }?.remoteInputs
             ?.any { it.allowFreeFormInput } == true
 
-        replyButton?.visibility = if (canReply && !replyMode) View.VISIBLE else View.GONE
+        replyButton?.visibility = if (!mediaActive && canReply && !replyMode) View.VISIBLE else View.GONE
         unavailableView?.visibility =
-            if (event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+            if (!mediaActive && event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+    }
+
+    private fun isMediaSessionActive(): Boolean {
+        val state = mediaController?.playbackState?.state
+        return state == PlaybackState.STATE_PLAYING ||
+            state == PlaybackState.STATE_PAUSED ||
+            state == PlaybackState.STATE_BUFFERING
+    }
+
+    private fun expandedContentHeightDp(): Int = when {
+        replyMode -> REPLY_EXPANDED_HEIGHT_DP
+        isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
+        else -> GLANCE_EXPANDED_HEIGHT_DP
+    }
+
+    private fun resizeExpandedPanel() {
+        if (!expanded || replyMode) return
+        val params = windowParams ?: return
+        val target = dp(expandedContentHeightDp())
+        if (params.height != target) {
+            params.height = target
+            runCatching { windowManager?.updateViewLayout(root, params) }
+        }
     }
 
     private fun setExpanded(value: Boolean) {
@@ -702,7 +730,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         details.animate().cancel()
 
         val targetWidth = dp(if (value) MAX_WIDTH_DP else COLLAPSED_WIDTH_DP)
-        val targetHeight = dp(if (value) GLANCE_EXPANDED_HEIGHT_DP else HEADER_HEIGHT_DP)
+        val targetHeight = dp(if (value) expandedContentHeightDp() else HEADER_HEIGHT_DP)
         val targetHeaderWidth = targetWidth
 
         if (value) {
@@ -912,6 +940,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         const val HEADER_HEIGHT_DP = 44
         const val INFO_EXPANDED_HEIGHT_DP = 220
         const val GLANCE_EXPANDED_HEIGHT_DP = 250
+        const val MEDIA_EXPANDED_HEIGHT_DP = 190
         const val REPLY_EXPANDED_HEIGHT_DP = 300
     }
 }

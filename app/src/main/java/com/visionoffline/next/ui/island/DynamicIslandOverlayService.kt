@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -56,6 +57,8 @@ class DynamicIslandOverlayService : Service() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 2
+            maxWidth = (320 * density).toInt()
+            ellipsize = TextUtils.TruncateAt.END
             setPadding((20 * density).toInt(), (11 * density).toInt(),
                 (20 * density).toInt(), (11 * density).toInt())
             background = GradientDrawable().apply {

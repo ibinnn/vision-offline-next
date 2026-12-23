@@ -87,10 +87,6 @@ class VisionNotificationListener : NotificationListenerService() {
         if (NotificationPreferences.isPackageBlocked(this, sbn.packageName)) return false
         if (sbn.packageName == packageName) return false
 
-        // The island is for user-app notifications, not noisy background/system services
-        // (for example Xiaomi AI/Network/Device Connect service notifications).
-        if (isSystemApplication(sbn.packageName)) return false
-
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         if (notification.category == Notification.CATEGORY_TRANSPORT) return false
 
@@ -100,38 +96,8 @@ class VisionNotificationListener : NotificationListenerService() {
         }.getOrDefault(false)
         if (available) {
             if (ranking.importance == IMPORTANCE_NONE) return false
-            if (ranking.isAmbient) return false
         }
         return true
-    }
-
-    private fun isSystemApplication(packageName: String): Boolean {
-        // Popular communication and media apps must remain eligible even when
-        // a device vendor ships them as preinstalled/updated system applications.
-        val userFacingApps = setOf(
-            "com.whatsapp",
-            "com.whatsapp.w4b",
-            "com.instagram.android",
-            "com.facebook.katana",
-            "com.facebook.orca",
-            "com.facebook.lite",
-            "com.zhiliaoapp.musically",
-            "com.ss.android.ugc.trill",
-            "com.spotify.music",
-            "org.telegram.messenger"
-        )
-        if (packageName in userFacingApps) return false
-        return runCatching {
-            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                packageManager.getApplicationInfo(packageName, 0)
-            }
-            val systemFlags = android.content.pm.ApplicationInfo.FLAG_SYSTEM or
-                android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
-            appInfo.flags and systemFlags != 0
-        }.getOrDefault(false)
     }
 
     private fun toEvent(sbn: StatusBarNotification): NotificationEvent {

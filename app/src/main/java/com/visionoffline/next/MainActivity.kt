@@ -167,9 +167,9 @@ class MainActivity : ComponentActivity() {
             .getStringSet("notif_blocked", emptySet()).orEmpty().toSet()
         dashboardTiles = loadDashboardTiles()
         getSharedPreferences("vision_island_size", MODE_PRIVATE).let { prefs ->
-            islandWidthDp = prefs.getInt("collapsed_width", 168).coerceIn(140, 220)
-            islandHeightDp = prefs.getInt("collapsed_height", 44).coerceIn(36, 60)
-            islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(280, 390)
+            islandWidthDp = prefs.getInt("collapsed_width", 168).coerceIn(110, 220)
+            islandHeightDp = prefs.getInt("collapsed_height", 44).coerceIn(30, 60)
+            islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(240, 390)
         }
         launcherApps = loadLauncherApps()
     }
@@ -284,11 +284,11 @@ private fun IslandSizeSettings(
             Text("Ukuran Dynamic Island", style = MaterialTheme.typography.titleMedium)
             Text("Atur ukuran tampilan normal dan panel saat dibuka. Perubahan tersimpan otomatis.")
             Text("Lebar saat tertutup: $widthDp dp")
-            Slider(value = widthDp.toFloat(), onValueChange = { onSizeChange("collapsed_width", it.toInt()) }, valueRange = 140f..220f, steps = 7)
+            Slider(value = widthDp.toFloat(), onValueChange = { onSizeChange("collapsed_width", it.toInt()) }, valueRange = 110f..220f, steps = 21)
             Text("Tinggi saat tertutup: $heightDp dp")
-            Slider(value = heightDp.toFloat(), onValueChange = { onSizeChange("collapsed_height", it.toInt()) }, valueRange = 36f..60f, steps = 5)
+            Slider(value = heightDp.toFloat(), onValueChange = { onSizeChange("collapsed_height", it.toInt()) }, valueRange = 30f..60f, steps = 14)
             Text("Lebar saat dibuka: $expandedWidthDp dp")
-            Slider(value = expandedWidthDp.toFloat(), onValueChange = { onSizeChange("expanded_width", it.toInt()) }, valueRange = 280f..390f, steps = 10)
+            Slider(value = expandedWidthDp.toFloat(), onValueChange = { onSizeChange("expanded_width", it.toInt()) }, valueRange = 240f..390f, steps = 29)
         }
     }
 }

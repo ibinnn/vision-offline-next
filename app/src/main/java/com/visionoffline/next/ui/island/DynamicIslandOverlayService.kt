@@ -81,7 +81,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private val notificationTimerTicker = object : Runnable {
         override fun run() {
             updateNotificationTimer()
-            if (currentEvent?.chronometerBaseMillis != null) mainHandler.postDelayed(this, 1000L)
         }
     }
     private var headerDownX = 0f
@@ -514,7 +513,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         frame.addView(details, FrameLayout.LayoutParams(
             dp(islandExpandedWidthDp()), ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        ).apply { topMargin = dp(HEADER_HEIGHT_DP) })
+        ).apply { topMargin = dp(islandCollapsedHeightDp()) })
 
         frame.addView(heading, FrameLayout.LayoutParams(
             dp(islandCollapsedWidthDp()), dp(islandCollapsedHeightDp()),
@@ -1338,6 +1337,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         if (!value && replyMode) exitReplyMode()
 
         expanded = value
+        updateNotificationTimer()
         val frame = root ?: return
         val heading = header ?: return
         val details = panel ?: return
@@ -1353,7 +1353,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
         heading.background = if (value) islandShape(topOnly = true) else rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
 
         if (value) {
-            updateNotificationTimer()
             details.visibility = View.VISIBLE
             details.alpha = 0f
             details.translationY = dp(10).toFloat()

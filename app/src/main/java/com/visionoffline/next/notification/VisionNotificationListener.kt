@@ -18,8 +18,6 @@ class VisionNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         Log.i(TAG, "Notification listener connected")
 
-        // Reconcile state after process/service reconnection so the island can rebuild
-        // its active notification presentation without waiting for new posts.
         activeNotifications
             ?.asSequence()
             ?.filter(::isEligible)
@@ -41,19 +39,13 @@ class VisionNotificationListener : NotificationListenerService() {
         super.onNotificationPosted(sbn)
         if (sbn == null) return
 
-        if (!isEligible(sbn)) {
-            toEvent(sbn)?.let { event ->
-                NotificationEventStore.publish(
-                    NotificationUpdate(NotificationChange.REMOVED, event)
-                )
-            }
-            return
-        }
-
         val event = toEvent(sbn) ?: return
-        NotificationEventStore.publish(
-            NotificationUpdate(NotificationChange.POSTED, event)
-        )
+        val change = if (isEligible(sbn)) {
+            NotificationChange.POSTED
+        } else {
+            NotificationChange.REMOVED
+        }
+        NotificationEventStore.publish(NotificationUpdate(change, event))
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -68,6 +60,8 @@ class VisionNotificationListener : NotificationListenerService() {
         val notification = sbn.notification
         val flags = notification.flags
 
+        if (!NotificationPreferences.isEnabled(this)) return false
+        if (NotificationPreferences.isPackageBlocked(this, sbn.packageName)) return false
         if (sbn.packageName == packageName) return false
         if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         if (notification.category == Notification.CATEGORY_TRANSPORT) return false

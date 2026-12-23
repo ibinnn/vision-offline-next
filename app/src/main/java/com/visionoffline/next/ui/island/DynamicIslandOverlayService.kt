@@ -15,11 +15,13 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import android.app.NotificationChannel
+import android.app.AlertDialog
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.content.ComponentName
 import android.app.NotificationManager
+import android.provider.Settings
 import android.app.RemoteInput
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
@@ -431,15 +433,125 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         eventLp.topMargin = dp(9); page.addView(event, eventLp)
-        val shortcuts = TextView(this).apply {
-            text = "   ▣          ⊖          ◎          ☾"
-            textSize = 21f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = rounded(0xFF30313B.toInt(), dp(22).toFloat(), 0xFF414451.toInt())
-            setPadding(0, dp(12), 0, dp(12))
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        repeat(4) { index ->
+            val tile = createDashboardTile(index)
+            val tileLp = LinearLayout.LayoutParams(0, dp(66), 1f)
+            if (index > 0) tileLp.leftMargin = dp(7)
+            shortcuts.addView(tile, tileLp)
         }
         val shortcutLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         shortcutLp.topMargin = dp(8); page.addView(shortcuts, shortcutLp)
         return page
+    }
+
+    private data class DashboardTile(val id: String, val icon: String, val label: String)
+
+    private val dashboardTileOptions = listOf(
+        DashboardTile("dnd", "☾", "DND"),
+        DashboardTile("wifi", "◉", "Wi-Fi"),
+        DashboardTile("bluetooth", "ᛒ", "Bluetooth"),
+        DashboardTile("calendar", "▦", "Kalender"),
+        DashboardTile("display", "☼", "Layar")
+    )
+
+    private fun selectedDashboardTile(index: Int): DashboardTile {
+        val id = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
+            .getString("tile_$index", dashboardTileOptions[index].id)
+        return dashboardTileOptions.firstOrNull { it.id == id } ?: dashboardTileOptions[index]
+    }
+
+    private fun createDashboardTile(index: Int): TextView {
+        val tile = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(dp(2), dp(7), dp(2), dp(7))
+            background = rounded(0xFF30313B.toInt(), dp(18).toFloat(), 0xFF414451.toInt())
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { performDashboardTileAction(selectedDashboardTile(index)) }
+            setOnLongClickListener {
+                showDashboardTilePicker(index)
+                true
+            }
+        }
+        bindDashboardTile(tile, index)
+        return tile
+    }
+
+    private fun bindDashboardTile(tile: TextView, index: Int) {
+        val item = selectedDashboardTile(index)
+        val status = if (item.id == "dnd") {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.isNotificationPolicyAccessGranted &&
+                manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) "Aktif" else ""
+        } else ""
+        tile.text = if (status.isNotEmpty()) "${item.icon}\n${item.label} · ${status}" else "${item.icon}\n${item.label}"
+        tile.contentDescription = "${item.label}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
+        tile.background = rounded(
+            if (status.isNotEmpty()) 0xFF174B38.toInt() else 0xFF30313B.toInt(),
+            dp(18).toFloat(),
+            if (status.isNotEmpty()) 0xFF39A96B.toInt() else 0xFF414451.toInt()
+        )
+    }
+
+    private fun refreshDashboardTiles() {
+        val page = glanceDashboard ?: return
+        val row = page.getChildAt(page.childCount - 1) as? LinearLayout ?: return
+        for (index in 0 until minOf(4, row.childCount)) {
+            (row.getChildAt(index) as? TextView)?.let { bindDashboardTile(it, index) }
+        }
+    }
+
+    private fun showDashboardTilePicker(index: Int) {
+        val current = selectedDashboardTile(index)
+        val labels = dashboardTileOptions.map { "${it.icon}  ${it.label}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Ubah widget ${index + 1}")
+            .setItems(labels) { _, which ->
+                getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
+                    .edit().putString("tile_$index", dashboardTileOptions[which].id).apply()
+                refreshDashboardTiles()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun performDashboardTileAction(tile: DashboardTile) {
+        when (tile.id) {
+            "dnd" -> {
+                val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                if (!manager.isNotificationPolicyAccessGranted) {
+                    Toast.makeText(this, "Izinkan akses Jangan Ganggu terlebih dahulu", Toast.LENGTH_SHORT).show()
+                    runCatching {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                } else {
+                    val enabled = manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE
+                    manager.setInterruptionFilter(
+                        if (enabled) NotificationManager.INTERRUPTION_FILTER_ALL
+                        else NotificationManager.INTERRUPTION_FILTER_NONE
+                    )
+                    refreshDashboardTiles()
+                }
+            }
+            "wifi" -> openSystemPanel(Settings.Panel.ACTION_WIFI)
+            "bluetooth" -> openSystemPanel(Settings.Panel.ACTION_BLUETOOTH)
+            "calendar" -> showGlancePage(1)
+            "display" -> openSystemPanel(Settings.Panel.ACTION_DISPLAY)
+        }
+    }
+
+    private fun openSystemPanel(action: String) {
+        runCatching {
+            startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(this, "Pengaturan tidak tersedia di perangkat ini", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun buildCalendarPage(): LinearLayout {
@@ -737,25 +849,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val startHeight = params.height
         val startHeaderWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
 
-        // Resize the system overlay only once when opening and once when closing.
-        // Per-frame WindowManager updates are expensive and can cause visible jank.
-        if (value) {
-            params.width = targetWidth
-            params.height = targetHeight
-            runCatching { windowManager?.updateViewLayout(frame, params) }
-        }
-
-        val headerTargetScale = if (value) 1f else
-            (targetHeaderWidth.toFloat() / startHeaderWidth.coerceAtLeast(1)).coerceIn(0.1f, 1f)
-        if (value) {
-            val lp = heading.layoutParams as FrameLayout.LayoutParams
-            lp.width = targetHeaderWidth
-            heading.layoutParams = lp
-            heading.scaleX = (startHeaderWidth.toFloat() / targetHeaderWidth).coerceIn(0.1f, 1f)
-        }
-
         sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (value) 320L else 230L
+            duration = if (value) 360L else 260L
             interpolator = PathInterpolator(
                 if (value) 0.16f else 0.4f,
                 if (value) 1.0f else 0f,
@@ -764,12 +859,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
             )
             addUpdateListener { animator ->
                 val fraction = animator.animatedValue as Float
-                heading.scaleX = if (value) {
-                    (startHeaderWidth.toFloat() / targetHeaderWidth +
-                        (1f - startHeaderWidth.toFloat() / targetHeaderWidth) * fraction).coerceIn(0.1f, 1f)
-                } else {
-                    1f + (headerTargetScale - 1f) * fraction
-                }
+                params.width = (startWidth + (targetWidth - startWidth) * fraction).toInt()
+                params.height = (startHeight + (targetHeight - startHeight) * fraction).toInt()
+                val lp = heading.layoutParams as FrameLayout.LayoutParams
+                lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
+                heading.layoutParams = lp
+                runCatching { windowManager?.updateViewLayout(frame, params) }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
@@ -778,7 +873,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     val lp = heading.layoutParams as FrameLayout.LayoutParams
                     lp.width = targetHeaderWidth
                     heading.layoutParams = lp
-                    heading.scaleX = 1f
                     runCatching { windowManager?.updateViewLayout(frame, params) }
                     if (!value) {
                         details.visibility = View.GONE

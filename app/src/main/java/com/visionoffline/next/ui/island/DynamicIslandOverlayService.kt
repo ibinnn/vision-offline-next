@@ -129,10 +129,20 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var mediaCallback: MediaController.Callback? = null
     private var sessionListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
     private var mediaSessionRetryCount = 0
+    private var mediaSessionListenerRegistered = false
+    private val notificationListenerRetry = object : Runnable {
+        override fun run() {
+            if (!com.visionoffline.next.notification.VisionNotificationListener.isConnected()) {
+                com.visionoffline.next.notification.VisionNotificationListener.requestReconnect(this@DynamicIslandOverlayService)
+                mainHandler.postDelayed(this, 2500L)
+            }
+        }
+    }
     private val mediaSessionRetry = object : Runnable {
         override fun run() {
+            registerMediaSessionListener()
             refreshMediaSessions()
-            if (mediaController == null && mediaSessionRetryCount < 30) {
+            if (mediaController == null && mediaSessionRetryCount < 60) {
                 mediaSessionRetryCount++
                 mainHandler.postDelayed(this, 1200L)
             }
@@ -148,6 +158,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         windowManager = getSystemService(WindowManager::class.java)
         createOverlay()
         connectMediaSessions()
+        mainHandler.removeCallbacks(notificationListenerRetry)
+        mainHandler.post(notificationListenerRetry)
         NotificationEventStore.addObserver(observer)
         currentEvent = preferredNotificationEvent()
         renderEvent()
@@ -907,17 +919,33 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun connectMediaSessions() {
-        val manager = getSystemService(MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
-        mediaManager = manager
-        val component = ComponentName(this, com.visionoffline.next.notification.VisionNotificationListener::class.java)
-        val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-            mainHandler.post { attachMediaController(controllers?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: controllers?.firstOrNull()) }
+        mediaManager = getSystemService(MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        if (sessionListener == null) {
+            sessionListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+                mainHandler.post {
+                    attachMediaController(controllers?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: controllers?.firstOrNull())
+                }
+            }
         }
-        sessionListener = listener
-        runCatching { manager.addOnActiveSessionsChangedListener(listener, component) }
+        registerMediaSessionListener()
         mediaSessionRetryCount = 0
         mainHandler.removeCallbacks(mediaSessionRetry)
         mainHandler.post(mediaSessionRetry)
+    }
+
+    private fun registerMediaSessionListener() {
+        val manager = mediaManager ?: return
+        val listener = sessionListener ?: return
+        if (mediaSessionListenerRegistered) return
+        val component = ComponentName(this, com.visionoffline.next.notification.VisionNotificationListener::class.java)
+        val registered = runCatching {
+            manager.addOnActiveSessionsChangedListener(listener, component)
+            true
+        }.getOrDefault(false)
+        if (registered) {
+            mediaSessionListenerRegistered = true
+            refreshMediaSessions()
+        }
     }
 
     private fun refreshMediaSessions() {
@@ -1447,7 +1475,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
             getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(listener)
         }
         dashboardPrefsListener = null
-        sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }
+        mainHandler.removeCallbacks(notificationListenerRetry)
+        sessionListener?.let { listener ->
+            runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) }
+        }
+        mediaSessionListenerRegistered = false
         mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
         mainHandler.removeCallbacks(mediaProgressTicker)
         mainHandler.removeCallbacks(mediaSessionRetry)

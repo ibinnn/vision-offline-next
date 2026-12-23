@@ -88,6 +88,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var headerSwipeStarted = false
     private var panel: LinearLayout? = null
     private var bodyView: TextView? = null
+    private var timerView: TextView? = null
     private var replyButton: Button? = null
     private var unavailableView: TextView? = null
     private var notificationActionsView: LinearLayout? = null
@@ -184,8 +185,17 @@ class DynamicIslandOverlayService : AccessibilityService() {
                         panel?.visibility = View.GONE
                         replyInput?.visibility = View.GONE
                         replyActions?.visibility = View.GONE
-                        root?.visibility = View.INVISIBLE
+                        root?.visibility = View.GONE
+                        windowParams?.let { params ->
+                            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            runCatching { windowManager?.updateViewLayout(root, params) }
+                        }
                     } else {
+                        windowParams?.let { params ->
+                            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                            runCatching { windowManager?.updateViewLayout(root, params) }
+                        }
                         root?.visibility = View.VISIBLE
                         renderEvent()
                     }
@@ -206,6 +216,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun isBankingApp(foregroundPackage: String): Boolean {
         if (foregroundPackage == packageName) return false
         val packageId = foregroundPackage.lowercase(Locale.ROOT)
+        val protectedBankPackages = setOf(
+            "com.bca.mybca",
+            "com.bca",
+            "id.co.bankbkemobile.digitalbank"
+        )
+        if (packageId in protectedBankPackages) return true
         val knownPackageHints = listOf(
             "mbank", "mobilebank", "mobile_banking", "bca", "bri", "bni",
             "mandiri", "btn", "bsi", "cimb", "niaga", "ocbc", "permata",
@@ -363,6 +379,15 @@ class DynamicIslandOverlayService : AccessibilityService() {
             textSize = 13f
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+
+        val timer = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 30f
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, dp(8))
         }
 
         val reply = Button(this).apply {
@@ -553,6 +578,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         details.addView(music)
         details.addView(glance)
+        details.addView(timer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         details.addView(body)
         details.addView(notificationActions, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -611,6 +639,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         notificationIconView = notificationIcon
         panel = details
         bodyView = body
+        timerView = timer
         replyButton = reply
         unavailableView = unavailable
         notificationActionsView = notificationActions
@@ -1245,10 +1274,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun updateNotificationTimer() {
         val event = currentEvent
         val base = event?.chronometerBaseMillis
-        if (base == null || isMediaSessionActive()) {
-            titleView?.text = ""
-            titleView?.gravity = Gravity.CENTER
-            titleView?.setPadding(0, 0, 0, 0)
+        if (base == null || isMediaSessionActive() || !expanded) {
+            timerView?.text = ""
+            timerView?.visibility = View.GONE
             mainHandler.removeCallbacks(notificationTimerTicker)
             return
         }
@@ -1256,20 +1284,17 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val millis = if (event.chronometerCountDown) (base - now).coerceAtLeast(0L)
             else (now - base).coerceAtLeast(0L)
         val totalSeconds = millis / 1000L
-        if (!expanded) {
-            titleView?.text = ""
-            mainHandler.removeCallbacks(notificationTimerTicker)
-            return
-        }
-        titleView?.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-        titleView?.setPadding(0, 0, dp(9), 0)
-        titleView?.text = if (totalSeconds >= 3600L) {
+        val formatted = if (totalSeconds >= 3600L) {
             String.format(Locale.getDefault(), "%d:%02d:%02d", totalSeconds / 3600L, (totalSeconds / 60L) % 60L, totalSeconds % 60L)
         } else {
             String.format(Locale.getDefault(), "%02d:%02d", totalSeconds / 60L, totalSeconds % 60L)
         }
+        timerView?.text = formatted
+        timerView?.visibility = View.VISIBLE
         mainHandler.removeCallbacks(notificationTimerTicker)
-        mainHandler.postDelayed(notificationTimerTicker, 1000L)
+        if (!event.chronometerCountDown || totalSeconds > 0L) {
+            mainHandler.postDelayed(notificationTimerTicker, 1000L)
+        }
     }
 
     private fun preferredNotificationEvent(): NotificationEvent? =

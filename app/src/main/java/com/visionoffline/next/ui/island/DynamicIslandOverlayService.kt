@@ -166,7 +166,7 @@ class DynamicIslandOverlayService : Service() {
         val body = TextView(this).apply {
             setTextColor(0xFFE9EDF4.toInt())
             textSize = 13f
-            maxLines = 5
+            maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
@@ -326,17 +326,19 @@ class DynamicIslandOverlayService : Service() {
         val details = panel ?: return
         val params = windowParams ?: return
         sizeAnimator?.cancel()
+        details.animate().cancel()
 
         if (value) {
             params.width = dp(MAX_WIDTH_DP)
-            params.height = dp(EXPANDED_HEIGHT_DP)
+            params.height = dp(INFO_EXPANDED_HEIGHT_DP)
             runCatching { windowManager?.updateViewLayout(frame, params) }
 
             details.visibility = View.VISIBLE
             details.alpha = 0f
             details.translationY = dp(8).toFloat()
             details.scaleY = 0.97f
-            animateHeaderWidth(heading, dp(COLLAPSED_WIDTH_DP), dp(MAX_WIDTH_DP))
+            val currentWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
+            animateHeaderWidth(heading, currentWidth, dp(MAX_WIDTH_DP))
             details.animate()
                 .alpha(1f)
                 .translationY(0f)
@@ -358,7 +360,8 @@ class DynamicIslandOverlayService : Service() {
                     runCatching { windowManager?.updateViewLayout(frame, params) }
                 }
                 .start()
-            animateHeaderWidth(heading, dp(MAX_WIDTH_DP), dp(COLLAPSED_WIDTH_DP))
+            val currentWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
+            animateHeaderWidth(heading, currentWidth, dp(COLLAPSED_WIDTH_DP))
         }
     }
 
@@ -395,6 +398,7 @@ class DynamicIslandOverlayService : Service() {
         sendButton?.visibility = View.VISIBLE
 
         windowParams?.let { params ->
+            params.height = dp(REPLY_EXPANDED_HEIGHT_DP)
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
             runCatching { windowManager?.updateViewLayout(root, params) }
         }
@@ -422,6 +426,7 @@ class DynamicIslandOverlayService : Service() {
         cancelButton?.visibility = View.GONE
         sendButton?.visibility = View.GONE
         windowParams?.let { params ->
+            if (expanded) params.height = dp(INFO_EXPANDED_HEIGHT_DP)
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             runCatching { windowManager?.updateViewLayout(root, params) }
         }
@@ -501,6 +506,7 @@ class DynamicIslandOverlayService : Service() {
         const val COLLAPSED_WIDTH_DP = 168
         const val MAX_WIDTH_DP = 292
         const val HEADER_HEIGHT_DP = 44
-        const val EXPANDED_HEIGHT_DP = 208
+        const val INFO_EXPANDED_HEIGHT_DP = 220
+        const val REPLY_EXPANDED_HEIGHT_DP = 300
     }
 }

@@ -16,7 +16,10 @@ data class NotificationEvent(
     val isOngoing: Boolean,
     val isGroupSummary: Boolean,
     val chronometerBaseMillis: Long? = null,
-    val chronometerCountDown: Boolean = false
+    val chronometerCountDown: Boolean = false,
+    val downloadProgress: Int? = null,
+    val downloadProgressMax: Int? = null,
+    val downloadProgressIndeterminate: Boolean = false
 )
 
 enum class NotificationChange {

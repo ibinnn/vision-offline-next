@@ -5,7 +5,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.RemoteInput
-import android.app.Service
+import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityEvent
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -14,7 +15,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,7 +41,7 @@ import com.visionoffline.next.notification.NotificationUpdate
  * WindowManager dimensions change only at animation boundaries; animation frames
  * resize child Views instead of repeatedly relaying out the system window.
  */
-class DynamicIslandOverlayService : Service() {
+class DynamicIslandOverlayService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var windowManager: WindowManager? = null
     private var root: FrameLayout? = null
@@ -68,51 +68,23 @@ class DynamicIslandOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WindowManager::class.java)
-        startAsForegroundService()
+        NotificationEventStore.addObserver(observer)
+        currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
+        renderEvent()
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        windowManager = getSystemService(WindowManager::class.java)
         createOverlay()
         NotificationEventStore.addObserver(observer)
         currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
         renderEvent()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
-        START_STICKY
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
-    private fun startAsForegroundService() {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Vision Offline overlay", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
-
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Vision Offline aktif")
-                .setContentText("Dynamic Island sedang berjalan")
-                .setOngoing(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Vision Offline aktif")
-                .setContentText("Dynamic Island sedang berjalan")
-                .setOngoing(true)
-                .build()
-        }
-
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(
-                FOREGROUND_ID,
-                notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(FOREGROUND_ID, notification)
-        }
-    }
+    override fun onInterrupt() = Unit
 
     private fun createOverlay() {
         val frame = FrameLayout(this).apply {
@@ -264,7 +236,7 @@ class DynamicIslandOverlayService : Service() {
         val params = WindowManager.LayoutParams(
             dp(COLLAPSED_WIDTH_DP),
             dp(HEADER_HEIGHT_DP),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -532,7 +504,6 @@ class DynamicIslandOverlayService : Service() {
         super.onDestroy()
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
 
     private companion object {
         const val CHANNEL_ID = "vision_dynamic_island"

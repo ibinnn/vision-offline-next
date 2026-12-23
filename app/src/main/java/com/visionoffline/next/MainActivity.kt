@@ -2,6 +2,7 @@ package com.visionoffline.next
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -12,6 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -37,6 +41,8 @@ class MainActivity : ComponentActivity() {
     private var notificationsEnabled by mutableStateOf(true)
     private var canDrawOverlays by mutableStateOf(false)
     private var overlayRequested by mutableStateOf(false)
+    private var launcherApps by mutableStateOf(emptyList<LauncherApp>())
+    private var blockedPackages by mutableStateOf(emptySet<String>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +53,13 @@ class MainActivity : ComponentActivity() {
                 notificationsEnabled = notificationsEnabled,
                 canDrawOverlays = canDrawOverlays,
                 overlayRequested = overlayRequested,
+                launcherApps = launcherApps,
+                blockedPackages = blockedPackages,
+                onPackageBlockedChange = { app, blocked ->
+                    NotificationPreferences.setPackageBlocked(this, app.packageName, blocked)
+                    blockedPackages = if (blocked) blockedPackages + app.packageName
+                    else blockedPackages - app.packageName
+                },
                 onOpenNotificationSettings = {
                     runCatching {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -87,6 +100,22 @@ class MainActivity : ComponentActivity() {
         refreshSettingsState()
     }
 
+    private fun loadLauncherApps(): List<LauncherApp> {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launcherIntent, 0)
+            .mapNotNull { resolveInfo: ResolveInfo ->
+                val packageName = resolveInfo.activityInfo?.packageName ?: return@mapNotNull null
+                if (packageName == this.packageName) return@mapNotNull null
+                LauncherApp(
+                    packageName = packageName,
+                    label = resolveInfo.loadLabel(packageManager)?.toString()?.takeIf { it.isNotBlank() }
+                        ?: packageName
+                )
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
+    }
+
     private fun refreshSettingsState() {
         val enabledListeners = Settings.Secure.getString(
             contentResolver,
@@ -101,8 +130,13 @@ class MainActivity : ComponentActivity() {
         hasNotificationAccess = enabledListeners.split(':').any { it == expected }
         notificationsEnabled = NotificationPreferences.isEnabled(this)
         canDrawOverlays = Settings.canDrawOverlays(this)
+        blockedPackages = getSharedPreferences("vision_notification_preferences", MODE_PRIVATE)
+            .getStringSet("notif_blocked", emptySet()).orEmpty().toSet()
+        launcherApps = loadLauncherApps()
     }
 }
+
+private data class LauncherApp(val packageName: String, val label: String)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @androidx.compose.runtime.Composable
@@ -111,6 +145,9 @@ private fun VisionOfflineApp(
     notificationsEnabled: Boolean,
     canDrawOverlays: Boolean,
     overlayRequested: Boolean,
+    launcherApps: List<LauncherApp>,
+    blockedPackages: Set<String>,
+    onPackageBlockedChange: (LauncherApp, Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onNotificationsEnabledChange: (Boolean) -> Unit,
     onOpenOverlaySettings: () -> Unit,
@@ -201,6 +238,44 @@ private fun VisionOfflineApp(
                                     }
                                     Button(onClick = onStopOverlay, modifier = Modifier.weight(1f)) {
                                         Text("Hentikan")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Filter notifikasi per aplikasi", style = MaterialTheme.typography.titleMedium)
+                            Text("Matikan sakelar aplikasi untuk menyembunyikan notifikasinya. Pengaturan tersimpan hanya di perangkat.")
+                            if (launcherApps.isEmpty()) {
+                                Text("Tidak ditemukan aplikasi peluncur.")
+                            } else {
+                                LazyColumn(modifier = Modifier.height(260.dp)) {
+                                    items(launcherApps, key = { it.packageName }) { app ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                                Text(
+                                                    app.packageName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = app.packageName !in blockedPackages,
+                                                onCheckedChange = { allowed ->
+                                                    onPackageBlockedChange(app, !allowed)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }

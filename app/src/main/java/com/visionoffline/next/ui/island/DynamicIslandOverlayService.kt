@@ -71,7 +71,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var header: LinearLayout? = null
     private var titleView: TextView? = null
     private var appIconView: ImageView? = null
+    private var notificationIconView: ImageView? = null
     private var notificationCountView: TextView? = null
+    private var lastMediaActive = false
+    private var headerDownX = 0f
+    private var headerDownY = 0f
+    private var headerSwipeStarted = false
     private var panel: LinearLayout? = null
     private var bodyView: TextView? = null
     private var replyButton: Button? = null
@@ -172,6 +177,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         // Keep the idle island visually clean; notification titles appear here when needed.
         title.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        val notificationIcon = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { leftMargin = dp(4); rightMargin = dp(3) }
+        }
         val notificationCount = TextView(this).apply {
             text = ""
             setTextColor(Color.WHITE)
@@ -189,6 +199,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         heading.addView(appIcon)
         heading.addView(title)
+        heading.addView(notificationIcon)
         heading.addView(notificationCount)
         notificationCountView = notificationCount
         val toggleIsland = {
@@ -201,12 +212,40 @@ class DynamicIslandOverlayService : AccessibilityService() {
         // dispatch overlay taps unreliably when the window is only the pill height.
         heading.setOnTouchListener { view, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> true
-                MotionEvent.ACTION_UP -> {
-                    view.performClick()
+                MotionEvent.ACTION_DOWN -> {
+                    headerDownX = event.rawX
+                    headerDownY = event.rawY
+                    headerSwipeStarted = false
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - headerDownX
+                    val dy = event.rawY - headerDownY
+                    if (!replyMode && currentEvent != null && !isMediaSessionActive() &&
+                        kotlin.math.abs(dx) > dp(12) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f) {
+                        headerSwipeStarted = true
+                        view.translationX = dx * 0.62f
+                        view.alpha = (1f - kotlin.math.abs(dx) / dp(240).toFloat()).coerceIn(0.45f, 1f)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.rawX - headerDownX
+                    if (headerSwipeStarted && kotlin.math.abs(dx) > dp(64)) {
+                        dismissCurrentNotification(dx)
+                    } else {
+                        view.animate().translationX(0f).alpha(1f).setDuration(190L)
+                            .setInterpolator(PathInterpolator(0.2f, 0.8f, 0.2f, 1f)).start()
+                        if (!headerSwipeStarted) view.performClick()
+                    }
+                    headerSwipeStarted = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    headerSwipeStarted = false
+                    view.animate().translationX(0f).alpha(1f).setDuration(180L).start()
+                    true
+                }
                 else -> true
             }
         }
@@ -463,6 +502,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         header = heading
         titleView = title
         appIconView = appIcon
+        notificationIconView = notificationIcon
         panel = details
         bodyView = body
         replyButton = reply
@@ -489,58 +529,64 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun buildDashboardPage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(6), dp(4), dp(6), dp(2))
-            background = rounded(Color.BLACK, dp(24).toFloat(), dashboardAccentColor())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(0xFF08090D.toInt(), dp(25).toFloat(), dashboardAccentColor())
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val date = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 16f
-            text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE dd MMM", Locale.getDefault()))
-            layoutParams = LinearLayout.LayoutParams(0, dp(28), 1f)
+            setTextColor(0xFFBFC3CE.toInt()); textSize = 12f
+            text = "NEXA  ·  " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault()))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            layoutParams = LinearLayout.LayoutParams(0, dp(30), 1f)
         }
         val battery = TextView(this).apply {
             val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             text = if (level >= 0 && scale > 0) "⚡ ${level * 100 / scale}%" else "Battery"
-            setTextColor(0xFF59D77A.toInt()); textSize = 15f
+            setTextColor(0xFF70E39A.toInt()); textSize = 12f
+            typeface = Typeface.create("sans-serif-semibold", Typeface.NORMAL)
+            background = rounded(0xFF172A22.toInt(), dp(14).toFloat(), 0xFF28543B.toInt())
+            setPadding(dp(9), dp(5), dp(9), dp(5))
         }
         top.addView(date); top.addView(battery); page.addView(top)
         val clock = TextView(this).apply {
             text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
-            setTextColor(dashboardAccentColor()); textSize = 48f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setPadding(0, dp(4), 0, 0)
+            setTextColor(dashboardAccentColor()); textSize = 52f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setPadding(0, dp(2), 0, 0)
         }
         page.addView(clock)
         val memory = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
         val ram = TextView(this).apply {
-            text = String.format(Locale.getDefault(), "%.1f GB free", memInfo.availMem / (1024.0 * 1024 * 1024))
-            setTextColor(0xFFB8BBC5.toInt()); textSize = 12f
+            text = "RAM  ·  " + String.format(Locale.getDefault(), "%.1f GB free", memInfo.availMem / (1024.0 * 1024 * 1024))
+            setTextColor(0xFFB8BBC5.toInt()); textSize = 11f
         }
-        page.addView(ram)
+        val ramLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        ramLp.topMargin = dp(-3); page.addView(ram, ramLp)
         val event = TextView(this).apply {
             val allowed = ContextCompat.checkSelfPermission(this@DynamicIslandOverlayService, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-            text = if (!allowed) "▦  Tap to allow calendar access" else "▦  ${nextCalendarEvent() ?: "No upcoming events"}"
-            setTextColor(0xFFD0D1D8.toInt()); textSize = 14f
-            background = rounded(0xFF292A30.toInt(), dp(20).toFloat(), 0xFF393B45.toInt())
-            setPadding(dp(14), dp(13), dp(14), dp(13))
+            text = if (!allowed) "▦   Izinkan akses kalender" else "▦   ${nextCalendarEvent() ?: "Tidak ada agenda mendatang"}"
+            setTextColor(0xFFE1E4EB.toInt()); textSize = 12f
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            background = rounded(0xFF191C24.toInt(), dp(17).toFloat(), 0xFF303541.toInt())
+            setPadding(dp(13), dp(12), dp(13), dp(12))
             setOnClickListener { openAppForCalendarPermission() }
         }
         val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        eventLp.topMargin = dp(9); page.addView(event, eventLp)
+        eventLp.topMargin = dp(13); page.addView(event, eventLp)
         val shortcuts = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         repeat(4) { index ->
             val tile = createDashboardTile(index)
-            val tileLp = LinearLayout.LayoutParams(0, dp(66), 1f)
-            if (index > 0) tileLp.leftMargin = dp(7)
+            val tileLp = LinearLayout.LayoutParams(0, dp(72), 1f)
+            if (index > 0) tileLp.leftMargin = dp(8)
             shortcuts.addView(tile, tileLp)
         }
         val shortcutLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        shortcutLp.topMargin = dp(8); page.addView(shortcuts, shortcutLp)
+        shortcutLp.topMargin = dp(12); page.addView(shortcuts, shortcutLp)
         return page
     }
 
@@ -576,8 +622,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
             gravity = Gravity.CENTER
             textSize = 12f
             setTextColor(Color.WHITE)
-            setPadding(dp(2), dp(7), dp(2), dp(7))
-            background = rounded(0xFF30313B.toInt(), dp(18).toFloat(), 0xFF414451.toInt())
+            setPadding(dp(3), dp(8), dp(3), dp(8))
+            background = rounded(0xFF1A1D25.toInt(), dp(18).toFloat(), 0xFF414451.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { performDashboardTileAction(selectedDashboardTile(index)) }
@@ -617,7 +663,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         tile.contentDescription = "${item.label}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
         val accent = dashboardAccentColor()
         tile.background = rounded(
-            if (status.isNotEmpty()) 0xFF174B38.toInt() else 0xFF30313B.toInt(),
+            if (status.isNotEmpty()) 0xFF153B2C.toInt() else 0xFF191C24.toInt(),
             dp(18).toFloat(),
             if (status.isNotEmpty()) 0xFF39A96B.toInt() else accent
         )
@@ -786,11 +832,31 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun showGlancePage(index: Int) {
-        glancePage = index.coerceIn(0, 1)
-        glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
-        glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
-        glanceDots?.text = if (glancePage == 0) "●   ○" else "○   ●"
-        if (glancePage == 1) refreshCalendarPage()
+        val nextPage = index.coerceIn(0, 1)
+        if (nextPage == glancePage) return
+        val direction = if (nextPage > glancePage) -1f else 1f
+        val container = glanceContainer
+        if (container == null) {
+            glancePage = nextPage
+            glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
+            glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
+            glanceDots?.text = if (glancePage == 0) "●   ○" else "○   ●"
+            if (glancePage == 1) refreshCalendarPage()
+            return
+        }
+        container.animate().cancel()
+        container.animate().translationX(direction * dp(34)).alpha(0f).setDuration(115L)
+            .setInterpolator(PathInterpolator(0.35f, 0f, 0.7f, 0.2f))
+            .withEndAction {
+                glancePage = nextPage
+                glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
+                glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
+                glanceDots?.text = if (glancePage == 0) "●   ○" else "○   ●"
+                if (glancePage == 1) refreshCalendarPage()
+                container.translationX = -direction * dp(34).toFloat()
+                container.animate().translationX(0f).alpha(1f).setDuration(230L)
+                    .setInterpolator(PathInterpolator(0.18f, 0.78f, 0.22f, 1f)).start()
+            }.start()
     }
 
     private fun nextCalendarEvent(): String? {
@@ -850,7 +916,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun renderMedia() {
-        val controller = mediaController ?: run { mediaCard?.visibility = View.GONE; return }
+        val controller = mediaController ?: run {
+            lastMediaActive = false
+            mediaCard?.visibility = View.GONE
+            updateNotificationAppIcon(null)
+            return
+        }
         val metadata = controller.metadata
         val title = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
             ?: metadata?.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -862,14 +933,28 @@ class DynamicIslandOverlayService : AccessibilityService() {
         // Treat only playing/buffering sessions as active so the dashboard returns after playback ends.
         val active = state == PlaybackState.STATE_PLAYING ||
             state == PlaybackState.STATE_BUFFERING
-        mediaCard?.visibility = if (active) View.VISIBLE else View.GONE
-        // Media playback is its own island mode: never stack the dashboard,
-        // calendar, or notification card underneath the player controls.
+        val wasActive = lastMediaActive
+        lastMediaActive = active
+        val card = mediaCard
+        if (active) {
+            if (card?.visibility != View.VISIBLE) {
+                card?.alpha = 0f
+                card?.visibility = View.VISIBLE
+                card?.animate()?.alpha(1f)?.setDuration(220L)
+                    ?.setInterpolator(PathInterpolator(0.18f, 0.75f, 0.22f, 1f))?.start()
+            }
+        } else if (card?.visibility == View.VISIBLE) {
+            card.animate().alpha(0f).setDuration(170L)
+                .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
+                .withEndAction { card.visibility = View.GONE; card.alpha = 1f }.start()
+        }
+        // Keep notification identity visible on the right while media owns the left side.
         glanceContainer?.visibility = if (active) View.GONE else if (currentEvent == null) View.VISIBLE else View.GONE
         bodyView?.visibility = if (active) View.GONE else if (currentEvent != null) View.VISIBLE else View.GONE
         replyButton?.visibility = if (active) View.GONE else replyButton?.visibility ?: View.GONE
         unavailableView?.visibility = if (active) View.GONE else unavailableView?.visibility ?: View.GONE
         updateIslandAppIcon(if (active) controller.packageName else currentEvent?.packageName)
+        updateNotificationAppIcon(if (active) currentEvent?.packageName else null)
         mediaTitle?.text = title
         mediaArtist?.text = artist
         mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"
@@ -881,7 +966,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
         if (active) mainHandler.removeCallbacks(mediaProgressTicker)
         if (active) mainHandler.post(mediaProgressTicker)
         if (active && !expanded) setExpanded(true)
-        else if (expanded) resizeExpandedPanel()
+        else if (wasActive && !active && expanded && !replyMode) {
+            mainHandler.postDelayed({
+                if (!isMediaSessionActive() && expanded && !replyMode) setExpanded(false)
+            }, 170L)
+        } else if (expanded) resizeExpandedPanel()
     }
 
     private fun updateMediaProgress() {
@@ -912,7 +1001,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         updateNotificationCount()
         when (update.change) {
             NotificationChange.POSTED -> {
-                currentEvent = update.event
+                currentEvent = preferredNotificationEvent()
                 if (replyMode) exitReplyMode()
                 mainHandler.removeCallbacks(notificationCollapse)
                 renderEvent()
@@ -923,7 +1012,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             }
             NotificationChange.REMOVED -> {
                 if (currentEvent?.key == update.event.key) {
-                    currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
+                    currentEvent = preferredNotificationEvent()
                     mainHandler.removeCallbacks(notificationCollapse)
                     if (replyMode) exitReplyMode()
                     renderEvent()
@@ -938,9 +1027,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         updateNotificationCount()
         val mediaActive = isMediaSessionActive()
         updateIslandAppIcon(if (mediaActive) mediaController?.packageName else event?.packageName)
-        titleView?.text = event?.title?.takeIf { it.isNotBlank() }
-            ?: event?.packageName
-            ?: ""
+        // Keep the collapsed pill icon-only; message text belongs to the expanded view.
+        titleView?.text = ""
+        updateNotificationAppIcon(if (mediaActive) event?.packageName else null)
 
         glanceContainer?.visibility = if (mediaActive) View.GONE else if (event == null) View.VISIBLE else View.GONE
         bodyView?.visibility = if (mediaActive || event == null) View.GONE else View.VISIBLE
@@ -953,6 +1042,72 @@ class DynamicIslandOverlayService : AccessibilityService() {
         replyButton?.visibility = if (!mediaActive && canReply && !replyMode) View.VISIBLE else View.GONE
         unavailableView?.visibility =
             if (!mediaActive && event != null && !canReply && !replyMode) View.VISIBLE else View.GONE
+    }
+
+    private fun preferredNotificationEvent(): NotificationEvent? =
+        NotificationEventStore.activeSnapshot().sortedWith(
+            compareBy<NotificationEvent> { notificationPriority(it) }
+                .thenByDescending { it.postedAt }
+        ).firstOrNull()
+
+    private fun notificationPriority(event: NotificationEvent): Int {
+        val pkg = event.packageName.lowercase(Locale.ROOT)
+        val communicationPackages = listOf(
+            "whatsapp", "telegram", "signal", "messenger", "discord", "com.google.android.apps.messaging",
+            "com.android.messaging", "com.samsung.android.messaging", "skype", "viber", "line"
+        )
+        val socialPackages = listOf("instagram", "facebook", "tiktok", "musically", "twitter", "x.android", "snapchat")
+        val socialOrCommunicationCategory = event.category in setOf(
+            Notification.CATEGORY_MESSAGE, Notification.CATEGORY_CALL,
+            Notification.CATEGORY_MISSED_CALL, Notification.CATEGORY_SOCIAL
+        )
+        return if (socialOrCommunicationCategory ||
+            communicationPackages.any { pkg.contains(it) } ||
+            socialPackages.any { pkg.contains(it) }) 0 else 1
+    }
+
+    private fun dismissCurrentNotification(direction: Float) {
+        val event = currentEvent ?: return
+        if (event.isOngoing) {
+            Toast.makeText(this, "Notifikasi ini tidak bisa dihapus dari sini", Toast.LENGTH_SHORT).show()
+            header?.animate()?.translationX(0f)?.alpha(1f)?.setDuration(180L)?.start()
+            return
+        }
+        val view = header ?: return
+        view.animate().cancel()
+        view.animate()
+            .translationX(if (direction < 0f) -dp(190).toFloat() else dp(190).toFloat())
+            .alpha(0f).scaleX(0.88f)
+            .setDuration(210L)
+            .setInterpolator(PathInterpolator(0.22f, 0.72f, 0.28f, 1f))
+            .withEndAction {
+                com.visionoffline.next.notification.VisionNotificationListener.dismiss(event.key)
+                view.translationX = 0f
+                view.alpha = 1f
+                view.scaleX = 1f
+            }.start()
+    }
+
+    private fun updateNotificationAppIcon(packageName: String?) {
+        val iconView = notificationIconView ?: return
+        if (packageName.isNullOrBlank()) {
+            iconView.animate().cancel()
+            iconView.alpha = 0f
+            iconView.visibility = View.GONE
+            return
+        }
+        val drawable = runCatching { packageManager.getApplicationIcon(packageName) }.getOrNull()
+        if (drawable == null) {
+            iconView.visibility = View.GONE
+            return
+        }
+        iconView.setImageDrawable(drawable)
+        if (iconView.visibility != View.VISIBLE) {
+            iconView.alpha = 0f
+            iconView.visibility = View.VISIBLE
+            iconView.animate().alpha(1f).setDuration(200L)
+                .setInterpolator(PathInterpolator(0.18f, 0.75f, 0.22f, 1f)).start()
+        }
     }
 
     private fun isMediaSessionActive(): Boolean {

@@ -65,14 +65,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
         mainHandler.post { applyUpdate(update) }
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        windowManager = getSystemService(WindowManager::class.java)
-        NotificationEventStore.addObserver(observer)
-        currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
-        renderEvent()
-    }
-
     override fun onServiceConnected() {
         super.onServiceConnected()
         windowManager = getSystemService(WindowManager::class.java)

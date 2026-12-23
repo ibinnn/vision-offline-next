@@ -1,4 +1,4 @@
-# Dynamic Island UI tahap awal
+# Dynamic Island UI dan overlay tahap awal
 
 ## Referensi sumber
 
@@ -6,7 +6,7 @@ Pemetaan `IslandView.smali` menunjukkan bahwa tampilan lama memiliki beberapa ke
 
 Di `NotifService.smali`, alur notifikasi memeriksa preferensi global `notif`, daftar paket yang diblokir pengguna (`notif_blocked`), kategori transport, serta ranking sistem. Notifikasi panggilan, alarm, dan ongoing/live dialihkan ke handler khusus sebelum alur notifikasi biasa. Konten yang sama juga dideduplikasi memakai signature per notification key.
 
-## UI Kotlin yang sudah ditambahkan
+## UI Kotlin dalam aplikasi
 
 File: `app/src/main/java/com/visionoffline/next/ui/island/DynamicIslandHost.kt`
 
@@ -14,10 +14,29 @@ File: `app/src/main/java/com/visionoffline/next/ui/island/DynamicIslandHost.kt`
 - Pill dapat diketuk untuk membuka/menutup detail.
 - Ukuran dan visibilitas dianimasikan menggunakan Compose.
 - Observer dilepas saat composable keluar dari komposisi.
-- Komponen di-host di layar aplikasi utama sebagai prototipe integrasi.
+- Komponen di-host di layar aplikasi utama sebagai pratinjau.
 
-## Batasan penting
+## Overlay di atas aplikasi lain — tahap pertama
 
-Komponen ini **belum merupakan overlay di atas aplikasi lain**. Belum ada `WindowManager` overlay service, kontrol posisi berdasarkan cutout perangkat, animasi transisi antar jenis sesi, preferensi daftar aplikasi, deduplikasi signature yang setara sumber, atau dukungan panggilan/alarm/live/media. Semua itu perlu ditambahkan per tahap setelah alur referensi diverifikasi.
+File: `app/src/main/java/com/visionoffline/next/ui/island/DynamicIslandOverlayService.kt`
 
-Build Gradle dan uji di perangkat belum dijalankan dalam lingkungan ini. Jangan anggap prototipe ini sebagai APK siap pakai.
+- Menggunakan `WindowManager.TYPE_APPLICATION_OVERLAY` dan tampilan native `TextView`, bukan `ComposeView` di dalam Service. Ini menghindari kebutuhan memasang ViewTree lifecycle owner sintetis pada tahap awal.
+- Overlay baru dibuat setelah pengguna memberikan izin tampil di atas aplikasi lain.
+- Kontrol jalankan dan hentikan tersedia dari layar utama.
+- Mengamati `NotificationEventStore`, menampilkan notifikasi aktif terbaru, dan memperbarui isi saat notifikasi masuk/dihapus.
+- Pill dapat diketuk untuk memperluas/meringkas teks.
+- Lebar dibatasi agar tidak memenuhi layar pada perangkat kecil.
+- Tampilan memakai posisi atas tengah dan mode cutout short-edges pada Android 9+.
+
+Ini adalah milestone overlay fungsional dasar, belum replika penuh dari Dynamic Island referensi. Service saat ini dimulai secara eksplisit dari Activity dan memakai `START_NOT_STICKY`; ketahanan saat sistem menghentikan proses, posisi presisi di berbagai cutout, dan kebijakan foreground-service perlu diuji sebelum dibuat persisten.
+
+## Batasan dan langkah berikutnya
+
+1. Build Gradle dan periksa kompatibilitas API.
+2. Uji izin overlay dan tampilan pada perangkat fisik, termasuk POCO/HyperOS.
+3. Kalibrasi posisi berdasarkan inset/status bar dan cutout, bukan asumsi ukuran layar.
+4. Ganti tampilan placeholder dengan komponen visual island yang lebih kaya setelah perilaku window stabil.
+5. Tambahkan daftar aplikasi yang diblokir dan deduplikasi signature.
+6. Implementasikan panggilan, alarm, media, ongoing/live, OTP, dan inline reply melalui jalur terpisah yang diverifikasi.
+
+Belum ada APK yang dinyatakan siap dipasang atau diuji pengguna. Tahap ini belum selesai tanpa build dan uji perangkat.

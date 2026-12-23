@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -150,9 +151,27 @@ class DynamicIslandOverlayService : Service() {
 
         heading.addView(title)
         heading.addView(close)
-        heading.setOnClickListener {
+        val toggleIsland = {
             if (!replyMode) setExpanded(!expanded)
         }
+        heading.isClickable = true
+        heading.isFocusable = true
+        heading.setOnClickListener { toggleIsland() }
+        // Explicitly consume taps on the empty/header area. Some customized ROMs
+        // dispatch overlay taps unreliably when the window is only the pill height.
+        heading.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> true
+                MotionEvent.ACTION_UP -> {
+                    view.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        title.isClickable = true
+        title.setOnClickListener { toggleIsland() }
 
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

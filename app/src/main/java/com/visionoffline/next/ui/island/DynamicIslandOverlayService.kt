@@ -134,7 +134,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), 0, dp(10), 0)
-            background = islandShape(topOnly = true)
+            background = rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
             elevation = dp(8).toFloat()
         }
 
@@ -733,6 +733,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val targetHeight = dp(if (value) expandedContentHeightDp() else HEADER_HEIGHT_DP)
         val targetHeaderWidth = targetWidth
 
+        heading.background = if (value) islandShape(topOnly = true) else rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
+
         if (value) {
             details.visibility = View.VISIBLE
             details.alpha = 0f
@@ -769,7 +771,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     lp.width = targetHeaderWidth
                     heading.layoutParams = lp
                     runCatching { windowManager?.updateViewLayout(frame, params) }
-                    if (!value) details.visibility = View.GONE
+                    if (!value) {
+                        details.visibility = View.GONE
+                        heading.background = rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
+                    }
                 }
             })
             start()
@@ -936,10 +941,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         const val CHANNEL_ID = "vision_dynamic_island"
         const val FOREGROUND_ID = 7001
         const val COLLAPSED_WIDTH_DP = 168
-        const val MAX_WIDTH_DP = 292
+        const val MAX_WIDTH_DP = 320
         const val HEADER_HEIGHT_DP = 44
         const val INFO_EXPANDED_HEIGHT_DP = 220
-        const val GLANCE_EXPANDED_HEIGHT_DP = 250
+        const val GLANCE_EXPANDED_HEIGHT_DP = 340
         const val MEDIA_EXPANDED_HEIGHT_DP = 190
         const val REPLY_EXPANDED_HEIGHT_DP = 300
     }

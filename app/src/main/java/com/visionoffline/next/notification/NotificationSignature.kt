@@ -31,6 +31,7 @@ internal object NotificationSignature {
             messages?.size?.toString().orEmpty(),
             messageTime.toString(),
             messageText,
+            latest?.getBundle("person")?.getCharSequence("name")?.toString().orEmpty(),
             messageUri,
             extras.getInt(Notification.EXTRA_PROGRESS, -1).toString(),
             extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1).toString(),

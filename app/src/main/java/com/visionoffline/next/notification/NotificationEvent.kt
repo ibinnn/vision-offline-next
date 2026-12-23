@@ -14,7 +14,9 @@ data class NotificationEvent(
     val category: String?,
     val postedAt: Long,
     val isOngoing: Boolean,
-    val isGroupSummary: Boolean
+    val isGroupSummary: Boolean,
+    val chronometerBaseMillis: Long? = null,
+    val chronometerCountDown: Boolean = false
 )
 
 enum class NotificationChange {

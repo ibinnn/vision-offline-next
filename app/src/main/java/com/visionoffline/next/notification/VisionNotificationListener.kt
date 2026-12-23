@@ -2,6 +2,7 @@ package com.visionoffline.next.notification
 
 import android.app.Notification
 import android.os.Bundle
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -104,7 +105,10 @@ class VisionNotificationListener : NotificationListenerService() {
         if (rankingAvailable) {
             if (ranking.importance < IMPORTANCE_DEFAULT) return false
             if (ranking.isAmbient) return false
-            if (!ranking.matchesInterruptionFilter()) return false
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                !ranking.matchesInterruptionFilter()
+            ) return false
         }
 
         return true

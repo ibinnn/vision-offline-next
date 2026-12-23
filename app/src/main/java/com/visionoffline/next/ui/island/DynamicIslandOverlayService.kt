@@ -44,6 +44,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ImageView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import com.visionoffline.next.notification.NotificationActionStore
@@ -89,6 +91,17 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var mediaTitle: TextView? = null
     private var mediaArtist: TextView? = null
     private var mediaPlayPause: TextView? = null
+    private var mediaArtwork: ImageView? = null
+    private var mediaProgress: SeekBar? = null
+    private var mediaElapsed: TextView? = null
+    private var mediaDuration: TextView? = null
+    private var userSeekingMedia = false
+    private val mediaProgressTicker = object : Runnable {
+        override fun run() {
+            updateMediaProgress()
+            if (mediaCard?.visibility == View.VISIBLE) mainHandler.postDelayed(this, 500L)
+        }
+    }
     private var mediaCallback: MediaController.Callback? = null
     private var sessionListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
 
@@ -279,9 +292,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
             visibility = View.GONE
         }
         val musicTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val musicIcon = TextView(this).apply {
-            text = "♫"; textSize = 25f; setTextColor(0xFFB9A2FF.toInt())
-            setPadding(0, 0, dp(10), 0)
+        val artwork = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(0xFF343943.toInt(), dp(10).toFloat(), 0xFF343943.toInt())
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(10) }
         }
         val musicInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
         val track = TextView(this).apply { text = "Tidak ada musik"; setTextColor(Color.WHITE); textSize = 14f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
@@ -292,13 +306,34 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             setOnClickListener { toggleMediaPlayback() }
         }
-        musicTop.addView(musicIcon); musicTop.addView(musicInfo); musicTop.addView(play)
+        musicTop.addView(artwork); musicTop.addView(musicInfo); musicTop.addView(play)
         music.addView(musicTop)
         val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
         val previous = TextView(this).apply { text = "◀◀"; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(22), dp(4), dp(22), dp(4)); setOnClickListener { mediaController?.transportControls?.skipToPrevious() } }
         val nextTrack = TextView(this).apply { text = "▶▶"; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(22), dp(4), dp(22), dp(4)); setOnClickListener { mediaController?.transportControls?.skipToNext() } }
         transport.addView(previous); transport.addView(nextTrack); music.addView(transport)
+        val progressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val elapsed = TextView(this).apply { text = "0:00"; textSize = 10f; setTextColor(0xFFB7BBC5.toInt()) }
+        val seek = SeekBar(this).apply {
+            max = 1000
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f).apply { leftMargin = dp(6); rightMargin = dp(6) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar) { userSeekingMedia = true }
+                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                    if (fromUser) mediaElapsed?.text = formatMediaTime((mediaController?.metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L) * value / 1000L)
+                }
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    val duration = mediaController?.metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+                    if (duration > 0) mediaController?.transportControls?.seekTo(duration * bar.progress / 1000L)
+                    userSeekingMedia = false
+                }
+            })
+        }
+        val duration = TextView(this).apply { text = "0:00"; textSize = 10f; setTextColor(0xFFB7BBC5.toInt()) }
+        progressRow.addView(elapsed); progressRow.addView(seek); progressRow.addView(duration); music.addView(progressRow)
         mediaCard = music; mediaTitle = track; mediaArtist = artist; mediaPlayPause = play
+        mediaArtwork = artwork; mediaProgress = seek; mediaElapsed = elapsed; mediaDuration = duration
 
         details.addView(music)
         details.addView(glance)
@@ -572,10 +607,34 @@ class DynamicIslandOverlayService : AccessibilityService() {
         mediaTitle?.text = title
         mediaArtist?.text = artist
         mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"
+        val art = metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
+            ?: metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+        mediaArtwork?.setImageBitmap(art)
+        mediaArtwork?.setBackgroundColor(if (art == null) 0xFF343943.toInt() else Color.TRANSPARENT)
+        updateMediaProgress()
+        if (active) mainHandler.removeCallbacks(mediaProgressTicker)
+        if (active) mainHandler.post(mediaProgressTicker)
         if (active && !expanded) setExpanded(true)
         if (active) {
             glanceContainer?.visibility = View.GONE
         }
+    }
+
+    private fun updateMediaProgress() {
+        val controller = mediaController ?: return
+        val duration = controller.metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        val state = controller.playbackState
+        val position = state?.position ?: 0L
+        if (!userSeekingMedia) {
+            mediaProgress?.progress = if (duration > 0) ((position.coerceAtLeast(0L) * 1000L) / duration).toInt().coerceIn(0, 1000) else 0
+            mediaElapsed?.text = formatMediaTime(position)
+        }
+        mediaDuration?.text = formatMediaTime(duration)
+    }
+
+    private fun formatMediaTime(milliseconds: Long): String {
+        val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
+        return String.format(Locale.getDefault(), "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
     }
 
     private fun toggleMediaPlayback() {
@@ -812,6 +871,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         NotificationEventStore.removeObserver(observer)
         sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }
         mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
+        mainHandler.removeCallbacks(mediaProgressTicker)
         root?.let { view -> runCatching { windowManager?.removeView(view) } }
         root = null
         header = null

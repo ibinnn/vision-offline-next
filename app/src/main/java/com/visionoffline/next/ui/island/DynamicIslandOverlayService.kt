@@ -463,7 +463,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         DashboardTile("apps", "▣", "Aplikasi"),
         DashboardTile("notifications", "♧", "Notifikasi"),
         DashboardTile("accessibility", "◉", "Aksesibilitas"),
-        DashboardTile("date_time", "◷", "Waktu")
+        DashboardTile("date_time", "◷", "Waktu"),
         DashboardTile("screenshot", "▧", "Screenshot"),
         DashboardTile("screen_record", "●", "Rekam layar"),
         DashboardTile("hotspot", "⌁", "Hotspot")
@@ -573,7 +573,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 Toast.makeText(this, "Pilih Rekam layar dari panel cepat Android", Toast.LENGTH_SHORT).show()
                 performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
             }
-            "hotspot" -> openSystemPanel(Settings.ACTION_TETHER_SETTINGS)
+            "hotspot" -> openSystemPanel(Settings.ACTION_WIRELESS_SETTINGS)
         }
     }
 

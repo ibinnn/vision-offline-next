@@ -464,6 +464,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         DashboardTile("notifications", "♧", "Notifikasi"),
         DashboardTile("accessibility", "◉", "Aksesibilitas"),
         DashboardTile("date_time", "◷", "Waktu")
+        DashboardTile("screenshot", "▧", "Screenshot"),
+        DashboardTile("screen_record", "●", "Rekam layar"),
+        DashboardTile("hotspot", "⌁", "Hotspot")
     )
 
     private fun selectedDashboardTile(index: Int): DashboardTile {
@@ -559,6 +562,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
             "notifications" -> openSystemPanel(Settings.ACTION_NOTIFICATION_SETTINGS)
             "accessibility" -> openSystemPanel(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             "date_time" -> openSystemPanel(Settings.ACTION_DATE_SETTINGS)
+            "screenshot" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+                } else {
+                    Toast.makeText(this, "Screenshot langsung memerlukan Android 9 atau lebih baru", Toast.LENGTH_SHORT).show()
+                }
+            }
+            "screen_record" -> {
+                Toast.makeText(this, "Pilih Rekam layar dari panel cepat Android", Toast.LENGTH_SHORT).show()
+                performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+            }
+            "hotspot" -> openSystemPanel(Settings.ACTION_TETHER_SETTINGS)
         }
     }
 

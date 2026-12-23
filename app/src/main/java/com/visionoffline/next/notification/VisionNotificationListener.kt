@@ -13,6 +13,10 @@ class VisionNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        activeInstance = this
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
         Log.i(TAG, "Notification listener connected")
         NotificationEventStore.clear()
         NotificationActionStore.clear()
@@ -32,6 +36,7 @@ class VisionNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        if (activeInstance === this) activeInstance = null
         Log.i(TAG, "Notification listener disconnected")
         requestRebind(android.content.ComponentName(this, javaClass))
     }
@@ -173,8 +178,20 @@ class VisionNotificationListener : NotificationListenerService() {
         ).firstOrNull { !it.isNullOrBlank() }?.toString()
     }
 
-    private companion object {
-        const val TAG = "VisionNotification"
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile private var activeInstance: VisionNotificationListener? = null
+
+        fun dismiss(key: String) {
+            val listener = activeInstance ?: return
+            runCatching { listener.cancelNotification(key) }
+        }
+
+        private const val TAG = "VisionNotification"
         const val IMPORTANCE_NONE = 0
         const val MAX_SEEN_SIGNATURES = 300
     }

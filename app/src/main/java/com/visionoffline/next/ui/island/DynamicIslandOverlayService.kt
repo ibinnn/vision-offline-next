@@ -497,7 +497,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         details.addView(music)
         details.addView(glance)
         details.addView(body)
-        details.addView(notificationActions, LinearLayout.LayoutParams(\n            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT\n        ).apply { topMargin = dp(6) })
+        details.addView(notificationActions, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
         details.addView(reply, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
@@ -510,7 +512,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         details.addView(actions)
 
         frame.addView(details, FrameLayout.LayoutParams(
-            dp(MAX_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(islandExpandedWidthDp()), ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
         ).apply { topMargin = dp(HEADER_HEIGHT_DP) })
 
@@ -574,8 +576,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
                         paramsNow.width = dp(if (expanded) islandExpandedWidthDp() else islandCollapsedWidthDp())
                         paramsNow.height = dp(if (expanded) expandedContentHeightDp() else islandCollapsedHeightDp())
                         header?.layoutParams = (header?.layoutParams as? FrameLayout.LayoutParams)?.apply {
-                            width = paramsNow.width
+                            width = dp(islandCollapsedWidthDp())
                             height = dp(islandCollapsedHeightDp())
+                        }
+                        panel?.layoutParams = (panel?.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                            width = dp(islandExpandedWidthDp())
                         }
                         runCatching { windowManager?.updateViewLayout(root, paramsNow) }
                     }
@@ -1126,7 +1131,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             val heading = item.senderName?.takeIf { it.isNotBlank() }
                 ?: item.title?.takeIf { it.isNotBlank() }
             listOfNotNull(heading, item.text?.takeIf { it.isNotBlank() })
-                .distinct().joinToString("\\n")
+                .distinct().joinToString("\n")
                 .ifBlank { "Notifikasi dari ${item.packageName}" }
         } ?: "Tidak ada notifikasi"
 
@@ -1362,6 +1367,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val startWidth = params.width
         val startHeight = params.height
         val startHeaderWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
+        val detailsLp = details.layoutParams as FrameLayout.LayoutParams
+        val startDetailsWidth = detailsLp.width
 
         sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (value) 360L else 260L
@@ -1378,6 +1385,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 val lp = heading.layoutParams as FrameLayout.LayoutParams
                 lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
                 heading.layoutParams = lp
+                detailsLp.width = (startDetailsWidth + (targetWidth - startDetailsWidth) * fraction).toInt()
+                details.layoutParams = detailsLp
                 runCatching { windowManager?.updateViewLayout(frame, params) }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -1387,6 +1396,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     val lp = heading.layoutParams as FrameLayout.LayoutParams
                     lp.width = targetHeaderWidth
                     heading.layoutParams = lp
+                    detailsLp.width = targetWidth
+                    details.layoutParams = detailsLp
                     runCatching { windowManager?.updateViewLayout(frame, params) }
                     if (!value) {
                         details.visibility = View.GONE

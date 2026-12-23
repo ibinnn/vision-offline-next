@@ -38,7 +38,6 @@ import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
 import com.visionoffline.next.ui.island.DynamicIslandHost
 import com.visionoffline.next.ui.island.DynamicIslandOverlayService
-import com.visionoffline.next.ui.glance.GlancePanels
 
 class MainActivity : ComponentActivity() {
     private var hasNotificationAccess by mutableStateOf(false)
@@ -158,7 +157,6 @@ private fun VisionOfflineApp(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    GlancePanels()
                     Text("Status dan pengaturan", style = MaterialTheme.typography.headlineSmall)
 
                     Card(modifier = Modifier.fillMaxWidth()) {

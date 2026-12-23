@@ -53,6 +53,7 @@ class DynamicIslandOverlayService : Service() {
     private var replyInput: EditText? = null
     private var sendButton: Button? = null
     private var cancelButton: Button? = null
+    private var replyActions: LinearLayout? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var currentEvent: NotificationEvent? = null
     private var expanded = false
@@ -269,6 +270,7 @@ class DynamicIslandOverlayService : Service() {
         replyInput = input
         sendButton = send
         cancelButton = cancel
+        replyActions = actions
         windowParams = params
 
         runCatching { windowManager?.addView(frame, params) }
@@ -388,6 +390,7 @@ class DynamicIslandOverlayService : Service() {
         replyButton?.visibility = View.GONE
         unavailableView?.visibility = View.GONE
         replyInput?.visibility = View.VISIBLE
+        replyActions?.visibility = View.VISIBLE
         cancelButton?.visibility = View.VISIBLE
         sendButton?.visibility = View.VISIBLE
 
@@ -415,6 +418,7 @@ class DynamicIslandOverlayService : Service() {
             input.visibility = View.GONE
         }
         replyMode = false
+        replyActions?.visibility = View.GONE
         cancelButton?.visibility = View.GONE
         sendButton?.visibility = View.GONE
         windowParams?.let { params ->
@@ -483,6 +487,7 @@ class DynamicIslandOverlayService : Service() {
         root = null
         header = null
         panel = null
+        replyActions = null
         windowParams = null
         windowManager = null
         super.onDestroy()

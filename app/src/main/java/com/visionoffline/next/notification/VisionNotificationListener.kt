@@ -103,12 +103,11 @@ class VisionNotificationListener : NotificationListenerService() {
         }.getOrDefault(false)
 
         if (rankingAvailable) {
-            if (ranking.importance < IMPORTANCE_DEFAULT) return false
+            // Suppress only notifications explicitly marked NONE/ambient.
+            // DEFAULT-importance and interruption-filter checks can hide valid
+            // app notifications on customized Android ROMs.
+            if (ranking.importance == IMPORTANCE_NONE) return false
             if (ranking.isAmbient) return false
-            if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-                !ranking.matchesInterruptionFilter()
-            ) return false
         }
 
         return true
@@ -156,7 +155,7 @@ class VisionNotificationListener : NotificationListenerService() {
 
     private companion object {
         const val TAG = "VisionNotification"
-        const val IMPORTANCE_DEFAULT = 3
+        const val IMPORTANCE_NONE = 0
         const val MAX_SEEN_SIGNATURES = 300
     }
 }

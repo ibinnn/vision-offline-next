@@ -172,8 +172,8 @@ private fun DashboardLayoutSettings(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Pengaturan Dashboard", style = MaterialTheme.typography.titleMedium)
-            Text("Pilih fungsi untuk masing-masing dari 4 tombol di Dynamic Island. Perubahan tersimpan otomatis.")
+            Text("Pengaturan Nexa", style = MaterialTheme.typography.titleMedium)
+            Text("Atur empat pintasan yang muncul di dashboard Nexa. Perubahan tersimpan otomatis.")
             dashboardActionOptions.let { options ->
                 (0..3).forEach { index ->
                     val current = options.firstOrNull { it.id == selected.getOrNull(index) } ?: options[index]

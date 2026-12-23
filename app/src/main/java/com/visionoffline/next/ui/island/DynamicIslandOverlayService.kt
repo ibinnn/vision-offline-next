@@ -540,9 +540,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 }
             }
             "wifi" -> openSystemPanel(Settings.Panel.ACTION_WIFI)
-            "bluetooth" -> openSystemPanel(Settings.Panel.ACTION_BLUETOOTH)
+            "bluetooth" -> openSystemPanel(Settings.ACTION_BLUETOOTH_SETTINGS)
             "calendar" -> showGlancePage(1)
-            "display" -> openSystemPanel(Settings.Panel.ACTION_DISPLAY)
+            "display" -> openSystemPanel(Settings.ACTION_DISPLAY_SETTINGS)
         }
     }
 

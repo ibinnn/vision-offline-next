@@ -26,8 +26,12 @@ class VisionNotificationListener : NotificationListenerService() {
         activeNotifications
             ?.asSequence()
             ?.filter(::isEligible)
-            ?.mapNotNull(::toEvent)
-            ?.forEach { event ->
+            ?.forEach { sbn ->
+                val event = toEvent(sbn) ?: return@forEach
+                val signature = NotificationSignature.of(sbn.notification)
+                synchronized(seenSignatures) {
+                    seenSignatures[sbn.key] = signature
+                }
                 NotificationEventStore.publish(
                     NotificationUpdate(NotificationChange.POSTED, event)
                 )

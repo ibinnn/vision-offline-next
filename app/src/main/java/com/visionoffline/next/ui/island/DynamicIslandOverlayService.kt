@@ -15,6 +15,10 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import android.app.NotificationChannel
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.content.ComponentName
 import android.app.NotificationManager
 import android.app.RemoteInput
 import android.accessibilityservice.AccessibilityService
@@ -79,6 +83,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var expanded = false
     private var replyMode = false
     private var sizeAnimator: ValueAnimator? = null
+    private var mediaManager: MediaSessionManager? = null
+    private var mediaController: MediaController? = null
+    private var mediaCard: LinearLayout? = null
+    private var mediaTitle: TextView? = null
+    private var mediaArtist: TextView? = null
+    private var mediaPlayPause: TextView? = null
+    private var mediaCallback: MediaController.Callback? = null
+    private var sessionListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
 
     private val observer = NotificationEventStore.Observer { update ->
         mainHandler.post { applyUpdate(update) }
@@ -88,6 +100,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         super.onServiceConnected()
         windowManager = getSystemService(WindowManager::class.java)
         createOverlay()
+        connectMediaSessions()
         NotificationEventStore.addObserver(observer)
         currentEvent = NotificationEventStore.activeSnapshot().lastOrNull()
         renderEvent()
@@ -259,6 +272,35 @@ class DynamicIslandOverlayService : AccessibilityService() {
         glanceCalendar = calendar
         glanceDots = dots
 
+        val music = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(0xFF20232B.toInt(), dp(20).toFloat(), 0xFF343943.toInt())
+            visibility = View.GONE
+        }
+        val musicTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val musicIcon = TextView(this).apply {
+            text = "♫"; textSize = 25f; setTextColor(0xFFB9A2FF.toInt())
+            setPadding(0, 0, dp(10), 0)
+        }
+        val musicInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+        val track = TextView(this).apply { text = "Tidak ada musik"; setTextColor(Color.WHITE); textSize = 14f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val artist = TextView(this).apply { text = ""; setTextColor(0xFFB7BBC5.toInt()); textSize = 11f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        musicInfo.addView(track); musicInfo.addView(artist)
+        val play = TextView(this).apply {
+            text = "Ⅱ"; textSize = 23f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setOnClickListener { toggleMediaPlayback() }
+        }
+        musicTop.addView(musicIcon); musicTop.addView(musicInfo); musicTop.addView(play)
+        music.addView(musicTop)
+        val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
+        val previous = TextView(this).apply { text = "◀◀"; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(22), dp(4), dp(22), dp(4)); setOnClickListener { mediaController?.transportControls?.skipToPrevious() } }
+        val nextTrack = TextView(this).apply { text = "▶▶"; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(22), dp(4), dp(22), dp(4)); setOnClickListener { mediaController?.transportControls?.skipToNext() } }
+        transport.addView(previous); transport.addView(nextTrack); music.addView(transport)
+        mediaCard = music; mediaTitle = track; mediaArtist = artist; mediaPlayPause = play
+
+        details.addView(music)
         details.addView(glance)
         details.addView(body)
         details.addView(reply, LinearLayout.LayoutParams(
@@ -478,6 +520,69 @@ class DynamicIslandOverlayService : AccessibilityService() {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(intent) }
         Toast.makeText(this, "Izinkan akses kalender dari aplikasi", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun connectMediaSessions() {
+        val manager = getSystemService(MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+        mediaManager = manager
+        val component = ComponentName(this, com.visionoffline.next.notification.VisionNotificationListener::class.java)
+        val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            mainHandler.post { attachMediaController(controllers?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: controllers?.firstOrNull()) }
+        }
+        sessionListener = listener
+        runCatching { manager.addOnActiveSessionsChangedListener(listener, component) }
+        refreshMediaSessions()
+    }
+
+    private fun refreshMediaSessions() {
+        val component = ComponentName(this, com.visionoffline.next.notification.VisionNotificationListener::class.java)
+        val controllers = runCatching { mediaManager?.getActiveSessions(component) }.getOrNull().orEmpty()
+        attachMediaController(controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: controllers.firstOrNull())
+    }
+
+    private fun attachMediaController(controller: MediaController?) {
+        mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
+        mediaController = controller
+        if (controller == null) {
+            mediaCard?.visibility = View.GONE
+            return
+        }
+        val callback = object : MediaController.Callback() {
+            override fun onMetadataChanged(metadata: android.media.MediaMetadata?) = renderMedia()
+            override fun onPlaybackStateChanged(state: PlaybackState?) = renderMedia()
+            override fun onSessionDestroyed() { attachMediaController(null) }
+        }
+        mediaCallback = callback
+        runCatching { controller.registerCallback(callback, mainHandler) }
+        renderMedia()
+    }
+
+    private fun renderMedia() {
+        val controller = mediaController ?: run { mediaCard?.visibility = View.GONE; return }
+        val metadata = controller.metadata
+        val title = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+            ?: metadata?.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: controller.packageName
+        val artist = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+            ?: metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
+        val state = controller.playbackState?.state
+        val active = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED ||
+            state == PlaybackState.STATE_BUFFERING
+        mediaCard?.visibility = if (active) View.VISIBLE else View.GONE
+        mediaTitle?.text = title
+        mediaArtist?.text = artist
+        mediaPlayPause?.text = if (state == PlaybackState.STATE_PLAYING) "Ⅱ" else "▶"
+        if (active && !expanded) setExpanded(true)
+        if (active) {
+            glanceContainer?.visibility = View.GONE
+        }
+    }
+
+    private fun toggleMediaPlayback() {
+        val controller = mediaController ?: return
+        val state = controller.playbackState?.state
+        if (state == PlaybackState.STATE_PLAYING) controller.transportControls.pause()
+        else controller.transportControls.play()
     }
 
     private fun applyUpdate(update: NotificationUpdate) {
@@ -705,6 +810,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         sizeAnimator?.cancel()
         if (replyMode) exitReplyMode()
         NotificationEventStore.removeObserver(observer)
+        sessionListener?.let { listener -> runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) } }
+        mediaCallback?.let { callback -> runCatching { mediaController?.unregisterCallback(callback) } }
         root?.let { view -> runCatching { windowManager?.removeView(view) } }
         root = null
         header = null

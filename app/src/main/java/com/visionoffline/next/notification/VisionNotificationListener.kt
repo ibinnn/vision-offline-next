@@ -84,6 +84,11 @@ class VisionNotificationListener : NotificationListenerService() {
         if (!NotificationPreferences.isEnabled(this)) return false
         if (NotificationPreferences.isPackageBlocked(this, sbn.packageName)) return false
         if (sbn.packageName == packageName) return false
+
+        // The island is for user-app notifications, not noisy background/system services
+        // (for example Xiaomi AI/Network/Device Connect service notifications).
+        if (isSystemApplication(sbn.packageName)) return false
+
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         if (notification.category == Notification.CATEGORY_TRANSPORT) return false
 
@@ -96,6 +101,20 @@ class VisionNotificationListener : NotificationListenerService() {
             if (ranking.isAmbient) return false
         }
         return true
+    }
+
+    private fun isSystemApplication(packageName: String): Boolean {
+        return runCatching {
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getApplicationInfo(packageName, 0)
+            }
+            val systemFlags = android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+            appInfo.flags and systemFlags != 0
+        }.getOrDefault(false)
     }
 
     private fun toEvent(sbn: StatusBarNotification): NotificationEvent {

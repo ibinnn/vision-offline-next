@@ -830,13 +830,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
         )
     }
 
-    private fun themeAccentColor(): Int = when (
-        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "obsidian")
-    ) {
-        "crimson" -> 0xFFFF5364.toInt()
-        "emerald" -> 0xFF36D69A.toInt()
-        "ocean" -> 0xFF48A9FF.toInt()
-        "violet" -> 0xFFB28CFF.toInt()
+    private fun themeStyle(): String =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
+
+    private fun themeAccentColor(): Int = when (themeStyle()) {
+        "cyberpunk" -> 0xFFFF4FD8.toInt()
+        "glass" -> 0xFF72D7FF.toInt()
+        "premium" -> 0xFFD7C39A.toInt()
+        "aurora" -> 0xFF8B83FF.toInt()
         else -> 0xFFB8C4D8.toInt()
     }
 
@@ -1663,11 +1664,30 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 floatArrayOf(0f, 0f, 0f, 0f, radius, radius, radius, radius)
             }
             cornerRadii = corners
-            if (themeGradientEnabled()) {
-                colors = intArrayOf(0xFF080A10.toInt(), blendThemeColor(0xFF080A10.toInt(), accent, 0.22f))
-                orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            } else setColor(Color.BLACK)
-            setStroke(dp(1), if (themeGlowEnabled()) accent else 0xFF30343B.toInt())
+            when (themeStyle()) {
+                "cyberpunk" -> {
+                    colors = if (themeGradientEnabled()) intArrayOf(0xFF090611.toInt(), blendThemeColor(0xFF090611.toInt(), accent, 0.28f))
+                        else intArrayOf(0xFF090611.toInt(), 0xFF090611.toInt())
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
+                "glass" -> {
+                    colors = intArrayOf(0xE625303C.toInt(), 0xE6101824.toInt())
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                }
+                "premium" -> {
+                    colors = intArrayOf(0xFF17191D.toInt(), 0xFF050607.toInt())
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                }
+                "aurora" -> {
+                    colors = if (themeGradientEnabled()) intArrayOf(0xFF101022.toInt(), blendThemeColor(0xFF101022.toInt(), accent, 0.38f))
+                        else intArrayOf(0xFF08090D.toInt(), 0xFF08090D.toInt())
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
+                else -> setColor(Color.BLACK)
+            }
+            val strokeWidth = if (themeStyle() == "cyberpunk") dp(2) else dp(1)
+            val stroke = if (themeGlowEnabled() || themeStyle() == "cyberpunk") accent else 0xFF30343B.toInt()
+            setStroke(strokeWidth, stroke)
         }
     }
 
@@ -1677,12 +1697,33 @@ class DynamicIslandOverlayService : AccessibilityService() {
             val isDarkSurface = color == Color.BLACK || color == 0xFF08090D.toInt() || color == 0xFF20232B.toInt() ||
                 color == 0xFF242832.toInt() || color == 0xFF191C24.toInt() ||
                 color == 0xFF1A1D25.toInt() || color == 0xFF172A22.toInt()
-            if (themeGradientEnabled() && isDarkSurface) {
-                colors = intArrayOf(color, blendThemeColor(color, accent, 0.13f))
-                orientation = GradientDrawable.Orientation.TL_BR
-            } else setColor(color)
+            when (themeStyle()) {
+                "glass" -> {
+                    colors = intArrayOf(0xE6323D49.toInt(), 0xE617202B.toInt())
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
+                "premium" -> {
+                    colors = intArrayOf(0xFF25272B.toInt(), 0xFF101114.toInt())
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                }
+                "cyberpunk" -> {
+                    colors = intArrayOf(0xFF160D20.toInt(), blendThemeColor(0xFF160D20.toInt(), accent, 0.20f))
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
+                "aurora" -> {
+                    colors = if (themeGradientEnabled()) intArrayOf(color, blendThemeColor(color, accent, 0.24f))
+                        else intArrayOf(color, color)
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
+                else -> if (themeGradientEnabled() && isDarkSurface) {
+                    colors = intArrayOf(color, blendThemeColor(color, accent, 0.08f))
+                    orientation = GradientDrawable.Orientation.TL_BR
+                } else setColor(color)
+            }
             cornerRadius = radius
-            setStroke(dp(1), if (themeGlowEnabled() && isDarkSurface) accent else strokeColor)
+            val strokeWidth = if (themeStyle() == "cyberpunk" && isDarkSurface) dp(2) else dp(1)
+            val stroke = if ((themeGlowEnabled() || themeStyle() == "cyberpunk") && isDarkSurface) accent else strokeColor
+            setStroke(strokeWidth, stroke)
         }
 
     private fun blendThemeColor(base: Int, accent: Int, amount: Float): Int {

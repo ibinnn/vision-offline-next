@@ -105,6 +105,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var glanceDots: TextView? = null
     private var dashboardPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var islandSizePrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var themePrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var currentEvent: NotificationEvent? = null
     private var expanded = false
@@ -159,6 +160,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         super.onServiceConnected()
         windowManager = getSystemService(WindowManager::class.java)
         createOverlay()
+        val themePrefs = getSharedPreferences("vision_theme", MODE_PRIVATE)
+        themePrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> mainHandler.post { applyIslandTheme() } }
+            .also { themePrefs.registerOnSharedPreferenceChangeListener(it) }
+        applyIslandTheme()
         connectMediaSessions()
         mainHandler.removeCallbacks(notificationListenerRetry)
         mainHandler.post(notificationListenerRetry)
@@ -822,9 +827,36 @@ class DynamicIslandOverlayService : AccessibilityService() {
         )
     }
 
-    private fun dashboardAccentColor(): Int =
-        getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
-            .getInt("theme_color", 0xFF8B5CF6.toInt())
+    private fun themeAccentColor(): Int = when (
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "obsidian")
+    ) {
+        "crimson" -> 0xFFFF5364.toInt()
+        "emerald" -> 0xFF36D69A.toInt()
+        "ocean" -> 0xFF48A9FF.toInt()
+        "violet" -> 0xFFB28CFF.toInt()
+        else -> 0xFFB8C4D8.toInt()
+    }
+
+    private fun themeGlowEnabled(): Boolean =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getBoolean("glow", true)
+
+    private fun themeGradientEnabled(): Boolean =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getBoolean("gradient", true)
+
+    private fun dashboardAccentColor(): Int = themeAccentColor()
+
+    private fun applyIslandTheme() {
+        val accent = themeAccentColor()
+        val glow = themeGlowEnabled()
+        header?.background = if (expanded) islandShape(topOnly = true)
+            else rounded(Color.BLACK, dp(28).toFloat(), accent)
+        panel?.background = islandShape(topOnly = false)
+        header?.elevation = dp(if (glow) 12 else 5).toFloat()
+        panel?.elevation = dp(if (glow) 12 else 5).toFloat()
+        mediaCard?.background = rounded(0xFF20232B.toInt(), dp(20).toFloat(), accent)
+        replyInput?.background = rounded(0xFF242832.toInt(), dp(14).toFloat(), accent)
+        refreshDashboardTheme()
+    }
 
     private fun refreshDashboardTheme() {
         glanceDashboard?.background = rounded(Color.BLACK, dp(24).toFloat(), dashboardAccentColor())
@@ -1607,24 +1639,44 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun islandShape(topOnly: Boolean): GradientDrawable {
         val radius = dp(25).toFloat()
+        val accent = themeAccentColor()
         return GradientDrawable().apply {
-            setColor(Color.BLACK)
             val corners = if (topOnly) {
                 floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             } else {
                 floatArrayOf(0f, 0f, 0f, 0f, radius, radius, radius, radius)
             }
             cornerRadii = corners
-            setStroke(dp(1), 0xFF30343B.toInt())
+            if (themeGradientEnabled()) {
+                colors = intArrayOf(0xFF080A10.toInt(), blendThemeColor(0xFF080A10.toInt(), accent, 0.22f))
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            } else setColor(Color.BLACK)
+            setStroke(dp(1), if (themeGlowEnabled()) accent else 0xFF30343B.toInt())
         }
     }
 
     private fun rounded(color: Int, radius: Float, strokeColor: Int) =
         GradientDrawable().apply {
-            setColor(color)
+            val accent = themeAccentColor()
+            val isDarkSurface = color == 0xFF08090D.toInt() || color == 0xFF20232B.toInt() ||
+                color == 0xFF242832.toInt() || color == 0xFF191C24.toInt() ||
+                color == 0xFF1A1D25.toInt() || color == 0xFF172A22.toInt()
+            if (themeGradientEnabled() && isDarkSurface) {
+                colors = intArrayOf(color, blendThemeColor(color, accent, 0.13f))
+                orientation = GradientDrawable.Orientation.TL_BR
+            } else setColor(color)
             cornerRadius = radius
-            setStroke(dp(1), strokeColor)
+            setStroke(dp(1), if (themeGlowEnabled() && isDarkSurface) accent else strokeColor)
         }
+
+    private fun blendThemeColor(base: Int, accent: Int, amount: Float): Int {
+        val inverse = 1f - amount
+        return Color.rgb(
+            (Color.red(base) * inverse + Color.red(accent) * amount).toInt().coerceIn(0, 255),
+            (Color.green(base) * inverse + Color.green(accent) * amount).toInt().coerceIn(0, 255),
+            (Color.blue(base) * inverse + Color.blue(accent) * amount).toInt().coerceIn(0, 255)
+        )
+    }
 
     private fun islandCollapsedWidthDp(): Int =
         getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_width", COLLAPSED_WIDTH_DP).coerceIn(110, 220)
@@ -1649,6 +1701,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         dashboardPrefsListener = null
         islandSizePrefsListener?.let { listener -> getSharedPreferences("vision_island_size", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(listener) }
         islandSizePrefsListener = null
+        themePrefsListener?.let { listener -> getSharedPreferences("vision_theme", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(listener) }
+        themePrefsListener = null
         mainHandler.removeCallbacks(notificationListenerRetry)
         sessionListener?.let { listener ->
             runCatching { mediaManager?.removeOnActiveSessionsChangedListener(listener) }

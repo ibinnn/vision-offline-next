@@ -384,6 +384,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
             textSize = 13f
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openCurrentNotification() }
         }
 
         val timer = TextView(this).apply {
@@ -1225,6 +1228,19 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     if (currentEvent == null && expanded) setExpanded(false)
                 }
             }
+        }
+    }
+
+    private fun openCurrentNotification() {
+        val event = currentEvent ?: return
+        val opened = NotificationActionStore.openContent(event.key)
+        if (!opened) {
+            Toast.makeText(this, "Aplikasi tidak menyediakan pintasan untuk notifikasi ini", Toast.LENGTH_SHORT).show()
+        } else {
+            mainHandler.removeCallbacks(notificationCollapse)
+            mainHandler.postDelayed({
+                if (expanded && !replyMode) setExpanded(false)
+            }, 180L)
         }
     }
 

@@ -182,7 +182,9 @@ class MainActivity : ComponentActivity() {
             islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(240, 390)
         }
         getSharedPreferences("vision_theme", MODE_PRIVATE).let { prefs ->
-            themeId = prefs.getString("theme_id", "minimalist") ?: "minimalist"
+            val savedTheme = prefs.getString("theme_id", "minimalist") ?: "minimalist"
+            themeId = if (savedTheme in setOf("minimalist", "cyberpunk", "glass", "premium", "aurora")) savedTheme else "minimalist"
+            if (themeId != savedTheme) prefs.edit().putString("theme_id", themeId).apply()
             themeGlow = prefs.getBoolean("glow", true)
             themeGradient = prefs.getBoolean("gradient", true)
         }

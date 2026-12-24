@@ -183,7 +183,7 @@ class MainActivity : ComponentActivity() {
         }
         getSharedPreferences("vision_theme", MODE_PRIVATE).let { prefs ->
             val savedTheme = prefs.getString("theme_id", "minimalist") ?: "minimalist"
-            themeId = if (savedTheme in setOf("minimalist", "cyberpunk", "glass", "premium", "aurora")) savedTheme else "minimalist"
+            themeId = if (themeOptions.any { it.id == savedTheme }) savedTheme else when (savedTheme) { "cyberpunk" -> "cyberpunk"; "glass" -> "glass"; "premium" -> "premium"; "aurora" -> "aurora"; else -> "minimalist" }
             if (themeId != savedTheme) prefs.edit().putString("theme_id", themeId).apply()
             themeGlow = prefs.getBoolean("glow", true)
             themeGradient = prefs.getBoolean("gradient", true)
@@ -197,16 +197,54 @@ private fun themeAccent(id: String): Long = when (id) {
     "glass" -> 0xFF72D7FF
     "premium" -> 0xFFD7C39A
     "aurora" -> 0xFF8B83FF
+    "compact" -> 0xFFB8C4D8
+    "rounded" -> 0xFF9CA9BC
+    "outline" -> 0xFFE5EAF2
+    "soft" -> 0xFF9AB7D8
+    "neon" -> 0xFF45F3FF
+    "matrix" -> 0xFF55FF88
+    "frost" -> 0xFF9DEBFF
+    "crystal" -> 0xFFD0F4FF
+    "liquid" -> 0xFF6BCBFF
+    "midnight" -> 0xFF7E8CA8
+    "titanium" -> 0xFFD7C39A
+    "gold" -> 0xFFFFD36E
+    "silver" -> 0xFFC7D0DC
+    "mono" -> 0xFFBDBDBD
+    "sunset" -> 0xFFFF8A72
+    "ocean" -> 0xFF45B9D6
+    "forest" -> 0xFF65C98A
+    "lavender" -> 0xFFB49BFF
+    "rose" -> 0xFFFF83B5
     else -> 0xFFB8C4D8
 }
 
 private data class ThemeOption(val id: String, val label: String, val description: String, val preview: String)
 private val themeOptions = listOf(
-    ThemeOption("minimalist", "Minimalist", "Pil bersih, ramping, animasi lembut", "●  ━━━━━"),
-    ThemeOption("cyberpunk", "Cyberpunk", "Neon, outline tegas, nuansa futuristik", "✦  NEON  ✦"),
-    ThemeOption("glass", "Glass", "Panel kaca transparan dan berlapis", "◈  GLASS  ◈"),
-    ThemeOption("premium", "Premium", "AMOLED gelap dengan aksen metalik", "◆  PREMIUM"),
-    ThemeOption("aurora", "Aurora", "Gradasi warna dan cahaya lembut", "✧  AURORA  ✧")
+    ThemeOption("minimalist", "Minimalist", "Hitam bersih, sederhana dan ringan", "●  ━━━━━"),
+    ThemeOption("compact", "Compact", "Pill lebih rapat dengan siluet ringkas", "●  •  ●"),
+    ThemeOption("rounded", "Rounded", "Sudut lebih bulat dan lembut", "◖  PILL  ◗"),
+    ThemeOption("outline", "Outline", "Garis tepi tegas dan kontras", "▣  OUTLINE"),
+    ThemeOption("soft", "Soft", "Permukaan lembut dengan aksen halus", "◌  SOFT"),
+    ThemeOption("cyberpunk", "Cyberpunk", "Neon magenta dan nuansa futuristik", "✦  CYBER  ✦"),
+    ThemeOption("neon", "Neon Pulse", "Cahaya cyan yang lebih terang", "✧  NEON  ✧"),
+    ThemeOption("matrix", "Matrix", "Aksen hijau digital", "0101  MATRIX"),
+    ThemeOption("glass", "Glass", "Panel kaca gelap transparan", "◈  GLASS  ◈"),
+    ThemeOption("frost", "Frost", "Kaca dingin dengan aksen es", "❄  FROST"),
+    ThemeOption("crystal", "Crystal", "Permukaan jernih dan berkilau", "◇  CRYSTAL"),
+    ThemeOption("liquid", "Liquid", "Gradasi cair bernuansa biru", "≈  LIQUID  ≈"),
+    ThemeOption("premium", "Premium", "Hitam AMOLED dengan aksen hangat", "◆  PREMIUM"),
+    ThemeOption("midnight", "Midnight", "Gelap pekat dengan aksen slate", "☾  MIDNIGHT"),
+    ThemeOption("titanium", "Titanium", "Finishing metalik elegan", "▰  TITANIUM"),
+    ThemeOption("gold", "Gold", "Aksen emas hangat", "◆  GOLD"),
+    ThemeOption("silver", "Silver", "Aksen perak minimalis", "◇  SILVER"),
+    ThemeOption("mono", "Monochrome", "Palet abu-abu tanpa warna mencolok", "◐  MONO"),
+    ThemeOption("aurora", "Aurora", "Cahaya ungu-biru bergradasi", "✧  AURORA  ✧"),
+    ThemeOption("sunset", "Sunset", "Gradasi jingga dan merah muda", "☼  SUNSET"),
+    ThemeOption("ocean", "Ocean", "Biru laut yang segar", "≈  OCEAN"),
+    ThemeOption("forest", "Forest", "Hijau alami dan teduh", "❧  FOREST"),
+    ThemeOption("lavender", "Lavender", "Ungu pastel yang lembut", "✿  LAVENDER"),
+    ThemeOption("rose", "Rose", "Aksen merah muda elegan", "❀  ROSE")
 )
 
 @Composable

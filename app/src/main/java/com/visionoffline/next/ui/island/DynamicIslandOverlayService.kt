@@ -1658,7 +1658,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun rounded(color: Int, radius: Float, strokeColor: Int) =
         GradientDrawable().apply {
             val accent = themeAccentColor()
-            val isDarkSurface = color == 0xFF08090D.toInt() || color == 0xFF20232B.toInt() ||
+            val isDarkSurface = color == Color.BLACK || color == 0xFF08090D.toInt() || color == 0xFF20232B.toInt() ||
                 color == 0xFF242832.toInt() || color == 0xFF191C24.toInt() ||
                 color == 0xFF1A1D25.toInt() || color == 0xFF172A22.toInt()
             if (themeGradientEnabled() && isDarkSurface) {

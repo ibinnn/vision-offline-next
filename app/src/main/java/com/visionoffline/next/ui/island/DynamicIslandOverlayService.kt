@@ -830,8 +830,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         )
     }
 
-    private fun themeStyle(): String =
-        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
+    private fun themeStyle(): String {
+        val stored = getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
+        return if (stored in setOf("minimalist", "cyberpunk", "glass", "premium", "aurora")) stored else "minimalist"
+    }
 
     private fun themeAccentColor(): Int = when (themeStyle()) {
         "cyberpunk" -> 0xFFFF4FD8.toInt()

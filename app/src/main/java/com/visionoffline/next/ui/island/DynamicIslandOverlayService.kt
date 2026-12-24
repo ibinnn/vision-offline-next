@@ -28,6 +28,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.BitmapFactory
@@ -72,6 +74,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var root: FrameLayout? = null
     private var header: LinearLayout? = null
+    private var motionView: IslandMotionView? = null
+    private var motionAnimator: ValueAnimator? = null
     private var titleView: TextView? = null
     private var appIconView: ImageView? = null
     private var notificationIconView: ImageView? = null
@@ -191,6 +195,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                         replyInput?.visibility = View.GONE
                         replyActions?.visibility = View.GONE
                         root?.visibility = View.GONE
+                        motionAnimator?.pause()
                         windowParams?.let { params ->
                             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -202,6 +207,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                             runCatching { windowManager?.updateViewLayout(root, params) }
                         }
                         root?.visibility = View.VISIBLE
+                        motionAnimator?.resume()
                         renderEvent()
                     }
                 }
@@ -614,6 +620,16 @@ class DynamicIslandOverlayService : AccessibilityService() {
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
         ))
 
+        val motion = IslandMotionView(this).apply {
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        frame.addView(motion, FrameLayout.LayoutParams(
+            dp(islandCollapsedWidthDp()), dp(islandCollapsedHeightDp()),
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ))
+
         val params = WindowManager.LayoutParams(
             dp(islandCollapsedWidthDp()),
             dp(islandCollapsedHeightDp()),
@@ -642,6 +658,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         root = frame
         header = heading
+        motionView = motion
         titleView = title
         appIconView = appIcon
         notificationIconView = notificationIcon
@@ -658,6 +675,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
         windowParams = params
 
         runCatching { windowManager?.addView(frame, params) }
+            .onSuccess {
+                motionAnimator?.cancel()
+                motionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 3600L
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = android.view.animation.LinearInterpolator()
+                    addUpdateListener { animator ->
+                        motionView?.setPhase(animator.animatedValue as Float, themeAccentColor())
+                    }
+                    start()
+                }
+            }
             .onSuccess {
                 val prefs = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
                 dashboardPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -880,6 +909,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun applyIslandTheme() {
         val accent = themeAccentColor()
         val glow = themeGlowEnabled()
+        motionView?.setAccent(accent)
         header?.background = if (expanded) islandShape(topOnly = true)
             else rounded(Color.BLACK, dp(28).toFloat(), accent)
         panel?.background = islandShape(topOnly = false)
@@ -1156,6 +1186,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun renderMedia() {
         val controller = mediaController ?: run {
+            updateMotionMode(currentEvent, false)
             lastMediaActive = false
             mediaCard?.visibility = View.GONE
             updateNotificationAppIcon(null)
@@ -1173,6 +1204,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val active = state == PlaybackState.STATE_PLAYING ||
             state == PlaybackState.STATE_BUFFERING
         val wasActive = lastMediaActive
+        updateMotionMode(currentEvent, active)
         lastMediaActive = active
         val card = mediaCard
         if (active) {
@@ -1273,10 +1305,28 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
     }
 
+
+    private fun updateMotionMode(event: NotificationEvent?, mediaActive: Boolean) {
+        val text = listOfNotNull(event?.packageName, event?.title, event?.text, event?.senderName)
+            .joinToString(" ").lowercase(Locale.ROOT)
+        val mode = when {
+            mediaActive -> IslandMotionView.MODE_MEDIA
+            event?.isDownload == true -> IslandMotionView.MODE_DOWNLOAD
+            listOf("screen recording", "screen recorder", "rekam layar", "perekaman layar", "recording screen")
+                .any { text.contains(it) } -> IslandMotionView.MODE_SCREEN
+            listOf("voice recorder", "voice recording", "audio recording", "perekam suara", "rekam suara", "rekaman suara")
+                .any { text.contains(it) } || (text.contains("record") && text.contains("audio")) ->
+                IslandMotionView.MODE_VOICE
+            else -> IslandMotionView.MODE_IDLE
+        }
+        motionView?.setMode(mode)
+    }
+
     private fun renderEvent() {
         val event = currentEvent
         updateNotificationCount()
         val mediaActive = isMediaSessionActive()
+        updateMotionMode(event, mediaActive)
         // Communication notifications own the main/left icon. Active media is
         // shown as the secondary bubble on the right.
         updateIslandAppIcon(event?.packageName ?: if (mediaActive) mediaController?.packageName else null)
@@ -1524,6 +1574,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val startWidth = params.width
         val startHeight = params.height
         val startHeaderWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
+        val motionLp = motionView?.layoutParams as? FrameLayout.LayoutParams
+        val startMotionWidth = motionLp?.width ?: startHeaderWidth
         val detailsLp = details.layoutParams as FrameLayout.LayoutParams
         val startDetailsWidth = detailsLp.width
 
@@ -1542,6 +1594,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 val lp = heading.layoutParams as FrameLayout.LayoutParams
                 lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
                 heading.layoutParams = lp
+                motionLp?.let { it.width = (startMotionWidth + (targetWidth - startMotionWidth) * fraction).toInt(); motionView?.layoutParams = it }
                 detailsLp.width = (startDetailsWidth + (targetWidth - startDetailsWidth) * fraction).toInt()
                 details.layoutParams = detailsLp
                 runCatching { windowManager?.updateViewLayout(frame, params) }
@@ -1553,6 +1606,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     val lp = heading.layoutParams as FrameLayout.LayoutParams
                     lp.width = targetHeaderWidth
                     heading.layoutParams = lp
+                    motionLp?.let { it.width = targetWidth; motionView?.layoutParams = it }
                     detailsLp.width = targetWidth
                     details.layoutParams = detailsLp
                     runCatching { windowManager?.updateViewLayout(frame, params) }
@@ -1777,6 +1831,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     override fun onDestroy() {
         sizeAnimator?.cancel()
+        motionAnimator?.cancel()
+        motionAnimator = null
+        motionView = null
         mainHandler.removeCallbacks(notificationCollapse)
         if (replyMode) exitReplyMode()
         NotificationEventStore.removeObserver(observer)
@@ -1819,6 +1876,117 @@ class DynamicIslandOverlayService : AccessibilityService() {
         const val GLANCE_EXPANDED_HEIGHT_DP = 410
         const val MEDIA_EXPANDED_HEIGHT_DP = 190
         const val REPLY_EXPANDED_HEIGHT_DP = 300
+    }
+}
+
+
+/**
+ * Lightweight native motion layer for the island. It recreates the visual language
+ * of the supplied Lottie references without playing a video or running a heavy renderer.
+ */
+private class IslandMotionView(context: android.content.Context) : View(context) {
+    companion object {
+        const val MODE_IDLE = 0
+        const val MODE_MEDIA = 1
+        const val MODE_VOICE = 2
+        const val MODE_DOWNLOAD = 3
+        const val MODE_SCREEN = 4
+    }
+
+    private val density = resources.displayMetrics.density
+    private val bounds = RectF()
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.45f * density
+    }
+    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        strokeCap = Paint.Cap.ROUND
+    }
+    private var phase = 0f
+    private var accent = 0xFF72D7FF.toInt()
+    private var mode = MODE_IDLE
+
+    fun setPhase(value: Float, color: Int) {
+        phase = value
+        accent = color
+        invalidate()
+    }
+
+    fun setAccent(color: Int) {
+        accent = color
+        invalidate()
+    }
+
+    fun setMode(value: Int) {
+        if (mode != value) {
+            mode = value
+            invalidate()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+        val inset = 1.4f * density
+        bounds.set(inset, inset, width - inset, height - inset)
+        val radius = height / 2f
+        val pulse = 0.58f + 0.30f * ((kotlin.math.sin(phase * Math.PI * 2.0) + 1.0) / 2.0).toFloat()
+        val highlightStart = -width + (width * 2.2f * phase)
+        val shader = LinearGradient(
+            highlightStart, 0f, highlightStart + width * 0.72f, height.toFloat(),
+            intArrayOf(0x00FFFFFF, accent, 0x00FFFFFF),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        borderPaint.shader = shader
+        borderPaint.alpha = (115 + 105 * pulse).toInt().coerceIn(0, 220)
+        canvas.drawRoundRect(bounds, radius, radius, borderPaint)
+        borderPaint.shader = null
+
+        when (mode) {
+            MODE_MEDIA, MODE_VOICE -> {
+                val count = if (mode == MODE_MEDIA) 7 else 9
+                val barWidth = 1.65f * density
+                val gap = 1.55f * density
+                val total = count * barWidth + (count - 1) * gap
+                val startX = width - total - 12f * density
+                val centerY = height / 2f
+                for (i in 0 until count) {
+                    val wave = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 * 1.7 + i * 0.78))
+                    val secondary = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 + i * 0.39))
+                    val amplitude = if (mode == MODE_MEDIA) 4f + 11f * wave.toFloat()
+                        else 3f + 10f * (0.55f * wave + 0.45f * secondary).toFloat()
+                    accentPaint.color = accent
+                    accentPaint.alpha = (175 + 80 * pulse).toInt().coerceIn(0, 255)
+                    val x = startX + i * (barWidth + gap)
+                    canvas.drawRoundRect(x, centerY - amplitude / 2f, x + barWidth,
+                        centerY + amplitude / 2f, barWidth, barWidth, accentPaint)
+                }
+            }
+            MODE_DOWNLOAD -> {
+                val dotRadius = 1.8f * density
+                for (i in 0 until 3) {
+                    val angle = (phase * 360f + i * 120f) * Math.PI / 180.0
+                    val x = width - 15f * density + kotlin.math.cos(angle).toFloat() * 5f * density
+                    val y = height / 2f + kotlin.math.sin(angle).toFloat() * 5f * density
+                    accentPaint.color = accent
+                    accentPaint.alpha = 110 + i * 65
+                    canvas.drawCircle(x, y, dotRadius, accentPaint)
+                }
+            }
+            MODE_SCREEN -> {
+                accentPaint.color = 0xFFFF5555.toInt()
+                accentPaint.alpha = (150 + 105 * pulse).toInt().coerceIn(0, 255)
+                canvas.drawCircle(width - 13f * density, height / 2f, 3.2f * density, accentPaint)
+            }
+            else -> {
+                // A tiny moving glint keeps the idle pill alive without a distracting pulse.
+                accentPaint.color = Color.WHITE
+                accentPaint.alpha = (35 + 70 * pulse).toInt().coerceIn(0, 105)
+                val x = 12f * density + (width - 24f * density) * phase
+                canvas.drawCircle(x, 2.2f * density, 1.15f * density, accentPaint)
+            }
+        }
     }
 }
 

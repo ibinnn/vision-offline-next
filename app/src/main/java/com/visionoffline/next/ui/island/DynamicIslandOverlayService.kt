@@ -678,7 +678,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             .onSuccess {
                 motionAnimator?.cancel()
                 motionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 3600L
+                    this.duration = 3600L
                     repeatCount = ValueAnimator.INFINITE
                     interpolator = android.view.animation.LinearInterpolator()
                     addUpdateListener { animator ->

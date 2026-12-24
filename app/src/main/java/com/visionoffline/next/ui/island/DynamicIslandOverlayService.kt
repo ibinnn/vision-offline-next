@@ -1895,14 +1895,9 @@ private class IslandMotionView(context: android.content.Context) : View(context)
 
     private val density = resources.displayMetrics.density
     private val bounds = RectF()
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.45f * density
-    }
-    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        strokeCap = Paint.Cap.ROUND
-    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; strokeCap = Paint.Cap.ROUND }
     private var phase = 0f
     private var accent = 0xFF72D7FF.toInt()
     private var mode = MODE_IDLE
@@ -1913,78 +1908,93 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         invalidate()
     }
 
-    fun setAccent(color: Int) {
-        accent = color
-        invalidate()
-    }
+    fun setAccent(color: Int) { accent = color; invalidate() }
 
     fun setMode(value: Int) {
-        if (mode != value) {
-            mode = value
-            invalidate()
-        }
+        if (mode != value) { mode = value; invalidate() }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
-        val inset = 1.4f * density
+        val inset = 2.2f * density
         bounds.set(inset, inset, width - inset, height - inset)
         val radius = height / 2f
-        val pulse = 0.58f + 0.30f * ((kotlin.math.sin(phase * Math.PI * 2.0) + 1.0) / 2.0).toFloat()
-        val highlightStart = -width + (width * 2.2f * phase)
-        val shader = LinearGradient(
-            highlightStart, 0f, highlightStart + width * 0.72f, height.toFloat(),
-            intArrayOf(0x00FFFFFF, accent, 0x00FFFFFF),
-            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-        borderPaint.shader = shader
-        borderPaint.alpha = (115 + 105 * pulse).toInt().coerceIn(0, 220)
+        val wave = ((kotlin.math.sin(phase * Math.PI * 2.0) + 1.0) / 2.0).toFloat()
+        val pulse = 0.55f + 0.45f * wave
+
+        // Brighter double rim, so the motion remains visible even on dark themes.
+        glowPaint.color = accent
+        glowPaint.strokeWidth = 5.2f * density
+        glowPaint.alpha = (48 + 65 * pulse).toInt().coerceIn(0, 120)
+        canvas.drawRoundRect(bounds, radius, radius, glowPaint)
+
+        borderPaint.strokeWidth = 2.0f * density
+        borderPaint.color = accent
+        borderPaint.alpha = (145 + 105 * pulse).toInt().coerceIn(0, 250)
         canvas.drawRoundRect(bounds, radius, radius, borderPaint)
-        borderPaint.shader = null
+
+        // A clearly moving light sweep across the pill, not just a static outline.
+        val sweepX = -width * 0.55f + width * 2.1f * phase
+        val sweep = LinearGradient(
+            sweepX, 0f, sweepX + width * 0.48f, height.toFloat(),
+            intArrayOf(0x00FFFFFF, 0x66FFFFFF, accent, 0x00FFFFFF),
+            floatArrayOf(0f, 0.38f, 0.58f, 1f), Shader.TileMode.CLAMP
+        )
+        fillPaint.shader = sweep
+        fillPaint.alpha = 175
+        canvas.drawRoundRect(
+            width * 0.04f, height * 0.12f, width * 0.96f, height * 0.88f,
+            radius * 0.88f, radius * 0.88f, fillPaint
+        )
+        fillPaint.shader = null
+        fillPaint.alpha = 255
 
         when (mode) {
             MODE_MEDIA, MODE_VOICE -> {
-                val count = if (mode == MODE_MEDIA) 7 else 9
-                val barWidth = 1.65f * density
-                val gap = 1.55f * density
+                val count = if (mode == MODE_MEDIA) 9 else 11
+                val barWidth = 2.0f * density
+                val gap = 1.9f * density
                 val total = count * barWidth + (count - 1) * gap
-                val startX = width - total - 12f * density
+                val startX = width - total - 11f * density
                 val centerY = height / 2f
                 for (i in 0 until count) {
-                    val wave = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 * 1.7 + i * 0.78))
-                    val secondary = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 + i * 0.39))
-                    val amplitude = if (mode == MODE_MEDIA) 4f + 11f * wave.toFloat()
-                        else 3f + 10f * (0.55f * wave + 0.45f * secondary).toFloat()
-                    accentPaint.color = accent
-                    accentPaint.alpha = (175 + 80 * pulse).toInt().coerceIn(0, 255)
+                    val primary = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 * 1.8 + i * 0.72))
+                    val secondary = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 * 1.15 + i * 0.43))
+                    val amplitude = if (mode == MODE_MEDIA) 5f + 17f * primary.toFloat()
+                        else 4f + 15f * (0.55 * primary + 0.45 * secondary).toFloat()
+                    fillPaint.color = accent
+                    fillPaint.alpha = 235
                     val x = startX + i * (barWidth + gap)
                     canvas.drawRoundRect(x, centerY - amplitude / 2f, x + barWidth,
-                        centerY + amplitude / 2f, barWidth, barWidth, accentPaint)
+                        centerY + amplitude / 2f, barWidth, barWidth, fillPaint)
                 }
             }
             MODE_DOWNLOAD -> {
-                val dotRadius = 1.8f * density
+                val dotRadius = 2.5f * density
                 for (i in 0 until 3) {
                     val angle = (phase * 360f + i * 120f) * Math.PI / 180.0
-                    val x = width - 15f * density + kotlin.math.cos(angle).toFloat() * 5f * density
-                    val y = height / 2f + kotlin.math.sin(angle).toFloat() * 5f * density
-                    accentPaint.color = accent
-                    accentPaint.alpha = 110 + i * 65
-                    canvas.drawCircle(x, y, dotRadius, accentPaint)
+                    val x = width - 16f * density + kotlin.math.cos(angle).toFloat() * 6f * density
+                    val y = height / 2f + kotlin.math.sin(angle).toFloat() * 6f * density
+                    fillPaint.color = accent
+                    fillPaint.alpha = 125 + i * 60
+                    canvas.drawCircle(x, y, dotRadius, fillPaint)
                 }
             }
             MODE_SCREEN -> {
-                accentPaint.color = 0xFFFF5555.toInt()
-                accentPaint.alpha = (150 + 105 * pulse).toInt().coerceIn(0, 255)
-                canvas.drawCircle(width - 13f * density, height / 2f, 3.2f * density, accentPaint)
+                fillPaint.color = 0xFFFF4545.toInt()
+                fillPaint.alpha = (130 + 125 * pulse).toInt().coerceIn(0, 255)
+                canvas.drawCircle(width - 14f * density, height / 2f, 4.2f * density, fillPaint)
+                fillPaint.alpha = (65 + 80 * pulse).toInt()
+                canvas.drawCircle(width - 14f * density, height / 2f, 7.2f * density, fillPaint)
             }
             else -> {
-                // A tiny moving glint keeps the idle pill alive without a distracting pulse.
-                accentPaint.color = Color.WHITE
-                accentPaint.alpha = (35 + 70 * pulse).toInt().coerceIn(0, 105)
+                // Visible moving sparkle in idle state.
+                fillPaint.color = Color.WHITE
+                fillPaint.alpha = 220
                 val x = 12f * density + (width - 24f * density) * phase
-                canvas.drawCircle(x, 2.2f * density, 1.15f * density, accentPaint)
+                canvas.drawCircle(x, height / 2f, 2.1f * density, fillPaint)
+                canvas.drawCircle(x - 5f * density, height / 2f, 1.0f * density, fillPaint)
             }
         }
     }

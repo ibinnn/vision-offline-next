@@ -830,16 +830,42 @@ class DynamicIslandOverlayService : AccessibilityService() {
         )
     }
 
-    private fun themeStyle(): String {
-        val stored = getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
-        return if (stored in setOf("minimalist", "cyberpunk", "glass", "premium", "aurora")) stored else "minimalist"
+    private fun themeSkin(): String =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
+
+    private fun themeStyle(): String = when (themeSkin()) {
+        "cyberpunk", "neon", "matrix" -> "cyberpunk"
+        "glass", "frost", "crystal", "liquid" -> "glass"
+        "premium", "midnight", "titanium", "gold", "silver", "mono" -> "premium"
+        "aurora", "sunset", "ocean", "forest", "lavender", "rose" -> "aurora"
+        "minimalist", "compact", "rounded", "outline", "soft" -> "minimalist"
+        else -> "minimalist"
     }
 
-    private fun themeAccentColor(): Int = when (themeStyle()) {
+    private fun themeAccentColor(): Int = when (themeSkin()) {
         "cyberpunk" -> 0xFFFF4FD8.toInt()
         "glass" -> 0xFF72D7FF.toInt()
         "premium" -> 0xFFD7C39A.toInt()
         "aurora" -> 0xFF8B83FF.toInt()
+        "compact" -> 0xFFB8C4D8.toInt()
+        "rounded" -> 0xFF9CA9BC.toInt()
+        "outline" -> 0xFFE5EAF2.toInt()
+        "soft" -> 0xFF9AB7D8.toInt()
+        "neon" -> 0xFF45F3FF.toInt()
+        "matrix" -> 0xFF55FF88.toInt()
+        "frost" -> 0xFF9DEBFF.toInt()
+        "crystal" -> 0xFFD0F4FF.toInt()
+        "liquid" -> 0xFF6BCBFF.toInt()
+        "midnight" -> 0xFF7E8CA8.toInt()
+        "titanium" -> 0xFFD7C39A.toInt()
+        "gold" -> 0xFFFFD36E.toInt()
+        "silver" -> 0xFFC7D0DC.toInt()
+        "mono" -> 0xFFBDBDBD.toInt()
+        "sunset" -> 0xFFFF8A72.toInt()
+        "ocean" -> 0xFF45B9D6.toInt()
+        "forest" -> 0xFF65C98A.toInt()
+        "lavender" -> 0xFFB49BFF.toInt()
+        "rose" -> 0xFFFF83B5.toInt()
         else -> 0xFFB8C4D8.toInt()
     }
 
@@ -1657,7 +1683,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun islandShape(topOnly: Boolean): GradientDrawable {
-        val radius = dp(25).toFloat()
+        val radius = dp(when (themeSkin()) { "compact" -> 18; "rounded", "soft" -> 30; else -> 25 }).toFloat()
         val accent = themeAccentColor()
         return GradientDrawable().apply {
             val corners = if (topOnly) {
@@ -1687,8 +1713,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 }
                 else -> setColor(Color.BLACK)
             }
-            val strokeWidth = if (themeStyle() == "cyberpunk") dp(2) else dp(1)
-            val stroke = if (themeGlowEnabled() || themeStyle() == "cyberpunk") accent else 0xFF30343B.toInt()
+            val strokeWidth = if (themeStyle() == "cyberpunk" || themeSkin() == "outline") dp(2) else dp(1)
+            val stroke = if (themeGlowEnabled() || themeStyle() == "cyberpunk" || themeSkin() == "outline") accent else 0xFF30343B.toInt()
             setStroke(strokeWidth, stroke)
         }
     }
@@ -1723,8 +1749,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 } else setColor(color)
             }
             cornerRadius = radius
-            val strokeWidth = if (themeStyle() == "cyberpunk" && isDarkSurface) dp(2) else dp(1)
-            val stroke = if ((themeGlowEnabled() || themeStyle() == "cyberpunk") && isDarkSurface) accent else strokeColor
+            val strokeWidth = if ((themeStyle() == "cyberpunk" || themeSkin() == "outline") && isDarkSurface) dp(2) else dp(1)
+            val stroke = if ((themeGlowEnabled() || themeStyle() == "cyberpunk" || themeSkin() == "outline") && isDarkSurface) accent else strokeColor
             setStroke(strokeWidth, stroke)
         }
 

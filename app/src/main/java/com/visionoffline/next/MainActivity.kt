@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
@@ -57,6 +58,9 @@ class MainActivity : ComponentActivity() {
     private var islandWidthDp by mutableStateOf(168)
     private var islandHeightDp by mutableStateOf(44)
     private var islandExpandedWidthDp by mutableStateOf(352)
+    private var themeId by mutableStateOf("obsidian")
+    private var themeGlow by mutableStateOf(true)
+    private var themeGradient by mutableStateOf(true)
 
     private fun loadDashboardTiles(): List<String> = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
         .let { prefs -> (0..3).map { prefs.getString("tile_$it", listOf("dnd", "wifi", "bluetooth", "calendar")[it]) ?: "dnd" } }
@@ -79,6 +83,12 @@ class MainActivity : ComponentActivity() {
                 islandWidthDp = islandWidthDp,
                 islandHeightDp = islandHeightDp,
                 islandExpandedWidthDp = islandExpandedWidthDp,
+                themeId = themeId,
+                themeGlow = themeGlow,
+                themeGradient = themeGradient,
+                onThemeChange = { id -> themeId = id; getSharedPreferences("vision_theme", MODE_PRIVATE).edit().putString("theme_id", id).apply() },
+                onThemeGlowChange = { enabled -> themeGlow = enabled; getSharedPreferences("vision_theme", MODE_PRIVATE).edit().putBoolean("glow", enabled).apply() },
+                onThemeGradientChange = { enabled -> themeGradient = enabled; getSharedPreferences("vision_theme", MODE_PRIVATE).edit().putBoolean("gradient", enabled).apply() },
                 onIslandSizeChange = { key, value ->
                     getSharedPreferences("vision_island_size", MODE_PRIVATE).edit().putInt(key, value).apply()
                     when (key) {
@@ -171,10 +181,68 @@ class MainActivity : ComponentActivity() {
             islandHeightDp = prefs.getInt("collapsed_height", 44).coerceIn(30, 60)
             islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(240, 390)
         }
+        getSharedPreferences("vision_theme", MODE_PRIVATE).let { prefs ->
+            themeId = prefs.getString("theme_id", "obsidian") ?: "obsidian"
+            themeGlow = prefs.getBoolean("glow", true)
+            themeGradient = prefs.getBoolean("gradient", true)
+        }
         launcherApps = loadLauncherApps()
     }
 }
  
+private fun themeAccent(id: String): Long = when (id) {
+    "crimson" -> 0xFFFF5364
+    "emerald" -> 0xFF36D69A
+    "ocean" -> 0xFF48A9FF
+    "violet" -> 0xFFB28CFF
+    else -> 0xFFB8C4D8
+}
+
+private data class ThemeOption(val id: String, val label: String, val description: String)
+private val themeOptions = listOf(
+    ThemeOption("obsidian", "Obsidian", "Hitam AMOLED · silver"),
+    ThemeOption("crimson", "Crimson", "Merah · tegas"),
+    ThemeOption("emerald", "Emerald", "Hijau · segar"),
+    ThemeOption("ocean", "Ocean", "Biru · modern"),
+    ThemeOption("violet", "Violet", "Ungu · futuristik")
+)
+
+@Composable
+private fun ThemeSettings(
+    selected: String,
+    glow: Boolean,
+    gradient: Boolean,
+    onThemeChange: (String) -> Unit,
+    onGlowChange: (Boolean) -> Unit,
+    onGradientChange: (Boolean) -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Tema Dynamic Island & Nexa", style = MaterialTheme.typography.titleMedium)
+            Text("Pilih warna utama. Perubahan tersimpan otomatis dan diterapkan ke Dynamic Island serta dashboard Nexa.")
+            themeOptions.forEach { option ->
+                Row(modifier = Modifier.fillMaxWidth().clickable { onThemeChange(option.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(color = Color(themeAccent(option.id)), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.height(22.dp).fillMaxWidth(0.08f)) {}
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(option.label, style = MaterialTheme.typography.titleSmall)
+                        Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (selected == option.id) Text("✓", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            androidx.compose.material3.HorizontalDivider()
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f)) { Text("Efek glow", style = MaterialTheme.typography.bodyLarge); Text("Cahaya lembut di tepi island", style = MaterialTheme.typography.bodySmall) }
+                Switch(checked = glow, onCheckedChange = onGlowChange)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f)) { Text("Gradasi futuristik", style = MaterialTheme.typography.bodyLarge); Text("Latar panel dengan transisi warna halus", style = MaterialTheme.typography.bodySmall) }
+                Switch(checked = gradient, onCheckedChange = onGradientChange)
+            }
+        }
+    }
+}
+
 private data class DashboardActionOption(val id: String, val icon: String, val label: String)
 
 private val dashboardActionOptions = listOf(
@@ -312,6 +380,12 @@ private fun VisionOfflineApp(
     islandWidthDp: Int,
     islandHeightDp: Int,
     islandExpandedWidthDp: Int,
+    themeId: String,
+    themeGlow: Boolean,
+    themeGradient: Boolean,
+    onThemeChange: (String) -> Unit,
+    onThemeGlowChange: (Boolean) -> Unit,
+    onThemeGradientChange: (Boolean) -> Unit,
     onIslandSizeChange: (String, Int) -> Unit,
     onDashboardTileChange: (Int, String) -> Unit,
     onPackageBlockedChange: (LauncherApp, Boolean) -> Unit,
@@ -322,7 +396,8 @@ private fun VisionOfflineApp(
     onStartOverlay: () -> Unit,
     onStopOverlay: () -> Unit
 ) {
-    MaterialTheme {
+    val accent = Color(themeAccent(themeId))
+    MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = accent, secondary = accent, tertiary = accent)) {
         if (showAccessibilityGuide) AlertDialog(
             onDismissRequest = onDismissAccessibilityGuide,
             title = { Text("Aktifkan Aksesibilitas") },
@@ -342,6 +417,10 @@ private fun VisionOfflineApp(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Status dan pengaturan", style = MaterialTheme.typography.headlineSmall)
+
+                SettingsGroup("Tema", "Warna dan gaya Dynamic Island & Nexa") {
+                    ThemeSettings(selected = themeId, glow = themeGlow, gradient = themeGradient, onThemeChange = onThemeChange, onGlowChange = onThemeGlowChange, onGradientChange = onThemeGradientChange)
+                }
 
                 SettingsGroup("Nexa", "Atur empat pintasan dashboard") {
                     DashboardLayoutSettings(selected = dashboardTiles, onSelected = onDashboardTileChange)

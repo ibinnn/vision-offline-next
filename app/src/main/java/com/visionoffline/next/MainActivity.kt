@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     private var islandWidthDp by mutableStateOf(168)
     private var islandHeightDp by mutableStateOf(44)
     private var islandExpandedWidthDp by mutableStateOf(352)
-    private var themeId by mutableStateOf("obsidian")
+    private var themeId by mutableStateOf("minimalist")
     private var themeGlow by mutableStateOf(true)
     private var themeGradient by mutableStateOf(true)
 
@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
             islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(240, 390)
         }
         getSharedPreferences("vision_theme", MODE_PRIVATE).let { prefs ->
-            themeId = prefs.getString("theme_id", "obsidian") ?: "obsidian"
+            themeId = prefs.getString("theme_id", "minimalist") ?: "minimalist"
             themeGlow = prefs.getBoolean("glow", true)
             themeGradient = prefs.getBoolean("gradient", true)
         }
@@ -191,20 +191,20 @@ class MainActivity : ComponentActivity() {
 }
  
 private fun themeAccent(id: String): Long = when (id) {
-    "crimson" -> 0xFFFF5364
-    "emerald" -> 0xFF36D69A
-    "ocean" -> 0xFF48A9FF
-    "violet" -> 0xFFB28CFF
+    "cyberpunk" -> 0xFFFF4FD8
+    "glass" -> 0xFF72D7FF
+    "premium" -> 0xFFD7C39A
+    "aurora" -> 0xFF8B83FF
     else -> 0xFFB8C4D8
 }
 
-private data class ThemeOption(val id: String, val label: String, val description: String)
+private data class ThemeOption(val id: String, val label: String, val description: String, val preview: String)
 private val themeOptions = listOf(
-    ThemeOption("obsidian", "Obsidian", "Hitam AMOLED · silver"),
-    ThemeOption("crimson", "Crimson", "Merah · tegas"),
-    ThemeOption("emerald", "Emerald", "Hijau · segar"),
-    ThemeOption("ocean", "Ocean", "Biru · modern"),
-    ThemeOption("violet", "Violet", "Ungu · futuristik")
+    ThemeOption("minimalist", "Minimalist", "Pil bersih, ramping, animasi lembut", "●  ━━━━━"),
+    ThemeOption("cyberpunk", "Cyberpunk", "Neon, outline tegas, nuansa futuristik", "✦  NEON  ✦"),
+    ThemeOption("glass", "Glass", "Panel kaca transparan dan berlapis", "◈  GLASS  ◈"),
+    ThemeOption("premium", "Premium", "AMOLED gelap dengan aksen metalik", "◆  PREMIUM"),
+    ThemeOption("aurora", "Aurora", "Gradasi warna dan cahaya lembut", "✧  AURORA  ✧")
 )
 
 @Composable
@@ -218,28 +218,58 @@ private fun ThemeSettings(
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Tema Dynamic Island & Nexa", style = MaterialTheme.typography.titleMedium)
-            Text("Pilih warna utama. Perubahan tersimpan otomatis dan diterapkan ke Dynamic Island serta dashboard Nexa.")
+            Text("Gaya tampilan Dynamic Island & Nexa", style = MaterialTheme.typography.titleMedium)
+            Text("Pilih satu gaya visual. Bentuk pil, panel notifikasi, kartu media, dan dashboard akan mengikuti tema yang dipilih.")
             themeOptions.forEach { option ->
-                Row(modifier = Modifier.fillMaxWidth().clickable { onThemeChange(option.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(color = Color(themeAccent(option.id)), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.height(22.dp).fillMaxWidth(0.08f)) {}
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(option.label, style = MaterialTheme.typography.titleSmall)
-                        Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val chosen = selected == option.id
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onThemeChange(option.id) },
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = if (chosen) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            color = Color(themeAccent(option.id)),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(42.dp).fillMaxWidth(0.16f)
+                        ) {
+                            BoxThemePreview(option = option)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(option.label, style = MaterialTheme.typography.titleSmall)
+                            Text(option.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (chosen) Text("✓", color = MaterialTheme.colorScheme.primary)
                     }
-                    if (selected == option.id) Text("✓", color = MaterialTheme.colorScheme.primary)
                 }
             }
             androidx.compose.material3.HorizontalDivider()
+            Text("Penyesuaian efek", style = MaterialTheme.typography.titleSmall)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) { Text("Efek glow", style = MaterialTheme.typography.bodyLarge); Text("Cahaya lembut di tepi island", style = MaterialTheme.typography.bodySmall) }
+                Column(modifier = Modifier.weight(1f)) { Text("Glow tambahan", style = MaterialTheme.typography.bodyLarge); Text("Perkuat cahaya di tepi pil", style = MaterialTheme.typography.bodySmall) }
                 Switch(checked = glow, onCheckedChange = onGlowChange)
             }
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) { Text("Gradasi futuristik", style = MaterialTheme.typography.bodyLarge); Text("Latar panel dengan transisi warna halus", style = MaterialTheme.typography.bodySmall) }
+                Column(modifier = Modifier.weight(1f)) { Text("Gradasi tambahan", style = MaterialTheme.typography.bodyLarge); Text("Aktifkan transisi warna pada permukaan", style = MaterialTheme.typography.bodySmall) }
                 Switch(checked = gradient, onCheckedChange = onGradientChange)
             }
         }
+    }
+}
+
+@Composable
+private fun BoxThemePreview(option: ThemeOption) {
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(option.preview, color = Color.Black, style = MaterialTheme.typography.labelSmall)
     }
 }
 

@@ -1981,7 +1981,10 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         // Each motion preset has its own unmistakable silhouette and movement.
         val pillRect = RectF(width * 0.035f, height * 0.10f, width * 0.965f, height * 0.90f)
         val save = canvas.save()
-        canvas.clipRoundRect(pillRect, radius * 0.9f, radius * 0.9f)
+        val clipPath = android.graphics.Path().apply {
+            addRoundRect(pillRect, radius * 0.9f, radius * 0.9f, android.graphics.Path.Direction.CW)
+        }
+        canvas.clipPath(clipPath)
         when (preset) {
             "silk" -> {
                 val sweepX = -width * 0.55f + width * 2.1f * phase

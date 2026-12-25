@@ -290,7 +290,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), 0, dp(10), 0)
-            background = rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
+            background = islandShape(topOnly = false)
             elevation = dp(8).toFloat()
         }
 
@@ -1267,8 +1267,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         panel?.background = islandShape(topOnly = false)
         header?.elevation = dp(if (glow) 12 else 5).toFloat()
         panel?.elevation = dp(if (glow) 12 else 5).toFloat()
-        mediaCard?.background = rounded(0xFF20232B.toInt(), dp(20).toFloat(), accent)
-        replyInput?.background = rounded(0xFF242832.toInt(), dp(14).toFloat(), accent)
+        mediaCard?.background = DashboardGlassDrawable(dp(20).toFloat(), "nexa_glass")
+        replyInput?.background = DashboardGlassDrawable(dp(14).toFloat(), "nexa_glass")
         refreshDashboardTheme()
     }
 
@@ -2092,7 +2092,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     runCatching { windowManager?.updateViewLayout(frame, params) }
                     if (!value) {
                         details.visibility = View.GONE
-                        heading.background = rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
+                        heading.background = islandShape(topOnly = false)
                     }
                 }
             })
@@ -2245,7 +2245,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
                         else intArrayOf(0xFF08090D.toInt(), 0xFF08090D.toInt())
                     orientation = GradientDrawable.Orientation.TL_BR
                 }
-                else -> setColor(Color.BLACK)
+                else -> {
+                    colors = intArrayOf(0xF0201933.toInt(), 0xE80A1020.toInt())
+                    orientation = GradientDrawable.Orientation.TL_BR
+                }
             }
             val strokeWidth = if (pillSurfaceStyle() == "outline" || themeStyle() == "cyberpunk") dp(2) else dp(1)
             val stroke = if (pillSurfaceStyle() == "outline") 0xFFE5EAF2.toInt() else if (themeGlowEnabled() || themeStyle() == "cyberpunk" || pillSurfaceStyle() == "crystal") accent else 0xFF30343B.toInt()

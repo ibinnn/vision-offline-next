@@ -2415,9 +2415,18 @@ private class IslandMotionView(context: android.content.Context) : View(context)
 
     private val density = resources.displayMetrics.density
     private val bounds = RectF()
+    private val pillRect = RectF()
+    private val ovalRect = RectF()
+    private val clipPath = android.graphics.Path()
+    private val wavePath = android.graphics.Path()
+    private val arrowPath = android.graphics.Path()
+    private val shaderMatrix = android.graphics.Matrix()
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; strokeCap = Paint.Cap.ROUND }
+    private var silkShader: LinearGradient? = null
+    private var fallbackShader: LinearGradient? = null
+    private var lightShader: LinearGradient? = null
     private var phase = 0f
     private var accent = 0xFF72D7FF.toInt()
     private var mode = MODE_IDLE
@@ -2437,6 +2446,29 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         if (mode != value) { mode = value; invalidate() }
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) return
+        pillRect.set(w * 0.035f, h * 0.10f, w * 0.965f, h * 0.90f)
+        clipPath.reset()
+        val radius = h / 2f
+        clipPath.addRoundRect(pillRect, radius * 0.9f, radius * 0.9f, android.graphics.Path.Direction.CW)
+        silkShader = LinearGradient(
+            0f, 0f, w * 0.55f, h.toFloat(),
+            intArrayOf(0x00FFFFFF.toInt(), 0x88FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()),
+            floatArrayOf(0f, 0.38f, 0.58f, 1f), Shader.TileMode.CLAMP
+        )
+        fallbackShader = LinearGradient(
+            0f, 0f, w * 0.48f, h.toFloat(),
+            intArrayOf(0x00FFFFFF.toInt(), 0x66FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        lightShader = LinearGradient(
+            -24f * density, 0f, 18f * density, 0f,
+            intArrayOf(0x00FFFFFF.toInt(), Color.WHITE, accent), null, Shader.TileMode.CLAMP
+        )
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
@@ -2446,7 +2478,6 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         val wave = ((kotlin.math.sin(phase * Math.PI * 2.0) + 1.0) / 2.0).toFloat()
         val pulse = 0.55f + 0.45f * wave
 
-        // Brighter double rim, so the motion remains visible even on dark themes.
         glowPaint.color = accent
         glowPaint.strokeWidth = 5.2f * density
         glowPaint.alpha = (48 + 65 * pulse).toInt().coerceIn(0, 120)
@@ -2457,35 +2488,29 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         borderPaint.alpha = (145 + 105 * pulse).toInt().coerceIn(0, 250)
         canvas.drawRoundRect(bounds, radius, radius, borderPaint)
 
-        // Each motion preset has its own unmistakable silhouette and movement.
-        val pillRect = RectF(width * 0.035f, height * 0.10f, width * 0.965f, height * 0.90f)
         val save = canvas.save()
-        val clipPath = android.graphics.Path().apply {
-            addRoundRect(pillRect, radius * 0.9f, radius * 0.9f, android.graphics.Path.Direction.CW)
-        }
         canvas.clipPath(clipPath)
         when (preset) {
             "silk" -> {
                 val sweepX = -width * 0.55f + width * 2.1f * phase
-                fillPaint.shader = LinearGradient(sweepX, 0f, sweepX + width * 0.55f, height.toFloat(),
-                    intArrayOf(0x00FFFFFF.toInt(), 0x88FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()),
-                    floatArrayOf(0f, 0.38f, 0.58f, 1f), Shader.TileMode.CLAMP)
+                shaderMatrix.setTranslate(sweepX, 0f)
+                silkShader?.setLocalMatrix(shaderMatrix)
+                fillPaint.shader = silkShader
                 fillPaint.alpha = 190
                 canvas.drawRoundRect(pillRect, radius, radius, fillPaint)
                 fillPaint.shader = null
-                val path = android.graphics.Path()
                 for (waveIndex in 0..2) {
-                    path.reset()
+                    wavePath.reset()
                     val baseY = height * (0.34f + waveIndex * 0.16f)
-                    path.moveTo(0f, baseY)
-                    for (x in 0..width.toInt() step 4) {
+                    wavePath.moveTo(0f, baseY)
+                    for (x in 0..width step 4) {
                         val y = baseY + kotlin.math.sin(x * 0.035 + phase * Math.PI * 2.0 + waveIndex).toFloat() * (3.5f + waveIndex) * density
-                        path.lineTo(x.toFloat(), y)
+                        wavePath.lineTo(x.toFloat(), y)
                     }
                     glowPaint.color = accent
                     glowPaint.alpha = 65 + waveIndex * 25
                     glowPaint.strokeWidth = (3.5f - waveIndex * 0.6f) * density
-                    canvas.drawPath(path, glowPaint)
+                    canvas.drawPath(wavePath, glowPaint)
                 }
             }
             "iris" -> {
@@ -2514,8 +2539,10 @@ private class IslandMotionView(context: android.content.Context) : View(context)
                     borderPaint.strokeWidth = (2.6f - ring * 0.45f) * density
                     canvas.save()
                     canvas.rotate((phase * 360f + ring * 48f), cx, cy)
-                    canvas.drawOval(RectF(cx - (13f + ring * 4f) * density, cy - (5f + ring * 2f) * density,
-                        cx + (13f + ring * 4f) * density, cy + (5f + ring * 2f) * density), borderPaint)
+                    val rx = (13f + ring * 4f) * density
+                    val ry = (5f + ring * 2f) * density
+                    ovalRect.set(cx - rx, cy - ry, cx + rx, cy + ry)
+                    canvas.drawOval(ovalRect, borderPaint)
                     canvas.restore()
                 }
                 fillPaint.color = accent
@@ -2527,8 +2554,9 @@ private class IslandMotionView(context: android.content.Context) : View(context)
                     val progress = (phase * 1.8f + i * 0.137f) % 1f
                     val x = progress * (width + 45f * density) - 22f * density
                     val y = height * (0.18f + (i % 5) * 0.16f)
-                    fillPaint.shader = LinearGradient(x - 24f * density, y, x + 18f * density, y,
-                        intArrayOf(0x00FFFFFF.toInt(), Color.WHITE, accent), null, Shader.TileMode.CLAMP)
+                    shaderMatrix.setTranslate(x, y)
+                    lightShader?.setLocalMatrix(shaderMatrix)
+                    fillPaint.shader = lightShader
                     fillPaint.alpha = 225
                     canvas.drawRoundRect(x - 23f * density, y, x + 17f * density, y + 1.8f * density,
                         2f * density, 2f * density, fillPaint)
@@ -2537,8 +2565,9 @@ private class IslandMotionView(context: android.content.Context) : View(context)
             }
             else -> {
                 val sweepX = -width * 0.55f + width * 2.1f * phase
-                fillPaint.shader = LinearGradient(sweepX, 0f, sweepX + width * 0.48f, height.toFloat(),
-                    intArrayOf(0x00FFFFFF.toInt(), 0x66FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
+                shaderMatrix.setTranslate(sweepX, 0f)
+                fallbackShader?.setLocalMatrix(shaderMatrix)
+                fillPaint.shader = fallbackShader
                 fillPaint.alpha = 175
                 canvas.drawRoundRect(pillRect, radius, radius, fillPaint)
                 fillPaint.shader = null
@@ -2598,18 +2627,17 @@ private class IslandMotionView(context: android.content.Context) : View(context)
             MODE_NAVIGATION -> {
                 val cx = width - 15f * density
                 val cy = height / 2f
-                val arrow = android.graphics.Path().apply {
-                    moveTo(cx, cy - 8f * density)
-                    lineTo(cx + 6f * density, cy + 7f * density)
-                    lineTo(cx, cy + 4f * density)
-                    lineTo(cx - 6f * density, cy + 7f * density)
-                    close()
-                }
+                arrowPath.reset()
+                arrowPath.moveTo(cx, cy - 8f * density)
+                arrowPath.lineTo(cx + 6f * density, cy + 7f * density)
+                arrowPath.lineTo(cx, cy + 4f * density)
+                arrowPath.lineTo(cx - 6f * density, cy + 7f * density)
+                arrowPath.close()
                 canvas.save()
                 canvas.rotate((phase - 0.5f) * 18f, cx, cy)
                 fillPaint.color = 0xFF72D7A2.toInt()
                 fillPaint.alpha = 235
-                canvas.drawPath(arrow, fillPaint)
+                canvas.drawPath(arrowPath, fillPaint)
                 canvas.restore()
             }
             MODE_ALARM, MODE_TIMER -> {
@@ -2625,7 +2653,6 @@ private class IslandMotionView(context: android.content.Context) : View(context)
                 canvas.drawLine(cx, cy, cx + 4f * density, cy + 2f * density, fillPaint)
             }
             else -> {
-                // Visible moving sparkle in idle state.
                 fillPaint.color = Color.WHITE
                 fillPaint.alpha = 220
                 val x = 12f * density + (width - 24f * density) * phase

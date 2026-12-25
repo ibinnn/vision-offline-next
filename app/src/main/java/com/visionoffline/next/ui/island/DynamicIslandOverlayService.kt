@@ -411,7 +411,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = DashboardGlassDrawable(dp(30).toFloat(), "aurora_glass")
+            background = DashboardGlassDrawable(dp(30).toFloat(), "nexa_glass")
             elevation = dp(10).toFloat()
             isClickable = true
             isFocusable = true
@@ -585,7 +585,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val music = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = DashboardGlassDrawable(dp(20).toFloat(), "aurora_glass")
+            background = DashboardGlassDrawable(dp(20).toFloat(), "nexa_glass")
             visibility = View.GONE
         }
         val musicTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -693,6 +693,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            // Ask Android/HyperOS for a real backdrop blur instead of simulating glass
+            // with opacity alone. The translucent surface remains readable if blur is disabled.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                setBlurBehindRadius(dp(28))
             }
         }
 
@@ -1167,7 +1173,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             gravity = Gravity.CENTER
             textSize = 30f
             setTextColor(Color.WHITE)
-            background = DashboardGlassDrawable(dp(24).toFloat(), "aurora_glass")
+            background = DashboardGlassDrawable(dp(24).toFloat(), "nexa_glass")
             isClickable = true
             isFocusable = true
             setOnClickListener { performDashboardTileAction(selectedDashboardTile(index)) }
@@ -1213,7 +1219,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         getSharedPreferences("vision_theme", MODE_PRIVATE).getString("motion_style", "silk") ?: "silk"
 
     private fun dashboardSurfaceStyle(): String =
-        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("dashboard_style", "aurora_glass") ?: "aurora_glass"
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("dashboard_style", "nexa_glass") ?: "nexa_glass"
 
     private fun themeSkin(): String =
         getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"

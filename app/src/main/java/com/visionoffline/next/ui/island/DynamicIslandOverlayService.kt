@@ -56,6 +56,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.SeekBar
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.visionoffline.next.notification.NotificationActionStore
@@ -103,6 +104,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var glanceContainer: LinearLayout? = null
     private var glanceDashboard: LinearLayout? = null
     private var glanceCalendar: LinearLayout? = null
+    private var glanceWater: LinearLayout? = null
+    private var waterAmountText: TextView? = null
+    private var waterProgress: ProgressBar? = null
     private var glancePage = 0
     private var glanceMonth: YearMonth = YearMonth.now()
     private var glanceSelectedDate: LocalDate = LocalDate.now()
@@ -126,6 +130,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var mediaProgress: SeekBar? = null
     private var mediaElapsed: TextView? = null
     private var mediaDuration: TextView? = null
+    private var mediaVisualizer: MediaSpectrumView? = null
     private var userSeekingMedia = false
     private val mediaProgressTicker = object : Runnable {
         override fun run() {
@@ -508,7 +513,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     MotionEvent.ACTION_DOWN -> return true
                     MotionEvent.ACTION_UP -> {
                         val dx = event.x - downX
-                        if (kotlin.math.abs(dx) > dp(38)) showGlancePage(if (dx < 0) 1 else 0)
+                        if (kotlin.math.abs(dx) > dp(38)) showGlancePage(if (dx < 0) (glancePage + 1) % 3 else (glancePage + 2) % 3)
                         performClick()
                         return true
                     }
@@ -523,16 +528,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
             }
         }
         val dash = buildDashboardPage()
-        val calendar = buildCalendarPage()
+        val calendar = buildCalendarPage().apply { visibility = View.GONE }
+        val water = buildWaterPage().apply { visibility = View.GONE }
         glance.addView(dash, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         glance.addView(calendar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        glance.addView(water, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val dots = TextView(this).apply {
-            text = "●   ○"
+            text = "●   ○   ○"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(0, dp(5), 0, 0)
-            setOnClickListener { showGlancePage((glancePage + 1) % 2) }
+            setOnClickListener { showGlancePage((glancePage + 1) % 3) }
         }
         glance.addView(dots)
         glance.setOnTouchListener(object : View.OnTouchListener {
@@ -542,7 +549,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     MotionEvent.ACTION_DOWN -> { downX = event.x; return true }
                     MotionEvent.ACTION_UP -> {
                         val dx = event.x - downX
-                        if (kotlin.math.abs(dx) > dp(35)) showGlancePage(if (dx < 0) 1 else 0)
+                        if (kotlin.math.abs(dx) > dp(35)) showGlancePage(if (dx < 0) (glancePage + 1) % 3 else (glancePage + 2) % 3)
                         return true
                     }
                 }
@@ -552,6 +559,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         glanceContainer = glance
         glanceDashboard = dash
         glanceCalendar = calendar
+        glanceWater = water
         glanceDots = dots
 
         val music = LinearLayout(this).apply {
@@ -577,7 +585,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         musicTop.addView(artwork); musicTop.addView(musicInfo); musicTop.addView(play)
         music.addView(musicTop)
-        val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) }
+        val spectrum = MediaSpectrumView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)).apply { topMargin = dp(8) }
+        }
+        mediaVisualizer = spectrum
+        music.addView(spectrum)
+        val transport = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) }
         val previous = TextView(this).apply { text = "◀◀"; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(22), dp(4), dp(22), dp(4)); setOnClickListener { mediaController?.transportControls?.skipToPrevious() } }
         val nextTrack = TextView(this).apply { text = "▶▶"; textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(22), dp(4), dp(22), dp(4)); setOnClickListener { mediaController?.transportControls?.skipToNext() } }
         transport.addView(previous); transport.addView(nextTrack); music.addView(transport)
@@ -696,7 +709,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     repeatCount = ValueAnimator.INFINITE
                     interpolator = android.view.animation.LinearInterpolator()
                     addUpdateListener { animator ->
-                        motionView?.setPhase(animator.animatedValue as Float, themeAccentColor())
+                        val phase = animator.animatedValue as Float
+                        motionView?.setPhase(phase, themeAccentColor())
+                        mediaVisualizer?.setPhase(phase)
                     }
                     start()
                 }
@@ -1070,6 +1085,106 @@ class DynamicIslandOverlayService : AccessibilityService() {
         return page
     }
 
+    private fun dailyWaterIntake(): Int {
+        val prefs = getSharedPreferences("nexa_water_tracker", MODE_PRIVATE)
+        val today = LocalDate.now().toString()
+        if (prefs.getString("day", null) != today) {
+            prefs.edit().putString("day", today).putInt("amount_ml", 0).apply()
+            return 0
+        }
+        return prefs.getInt("amount_ml", 0).coerceAtLeast(0)
+    }
+
+    private fun changeWaterIntake(deltaMl: Int) {
+        val prefs = getSharedPreferences("nexa_water_tracker", MODE_PRIVATE)
+        val next = (dailyWaterIntake() + deltaMl).coerceIn(0, 10000)
+        prefs.edit().putString("day", LocalDate.now().toString()).putInt("amount_ml", next).apply()
+        refreshWaterPage()
+    }
+
+    private fun buildWaterPage(): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            background = DashboardGlassDrawable(dp(30).toFloat(), dashboardSurfaceStyle())
+        }
+        val heading = TextView(this).apply {
+            text = "WATER TRACKER"
+            textSize = 12f
+            letterSpacing = 0.12f
+            setTextColor(0xFFB9C3D6.toInt())
+        }
+        page.addView(heading)
+        val amount = TextView(this).apply {
+            text = "${dailyWaterIntake()} ml"
+            textSize = 36f
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            tag = "water_amount"
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        waterAmountText = amount
+        page.addView(amount)
+        val goal = TextView(this).apply {
+            text = "Target harian 2.000 ml"
+            textSize = 12f
+            setTextColor(0xFFB9C3D6.toInt())
+        }
+        page.addView(goal)
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 2000
+            progress = dailyWaterIntake().coerceAtMost(2000)
+            progressTintList = android.content.res.ColorStateList.valueOf(themeAccentColor())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x554E596B)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
+                topMargin = dp(14)
+                bottomMargin = dp(16)
+            }
+        }
+        waterProgress = progress
+        page.addView(progress)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun waterAction(label: String, amountMl: Int): TextView = TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(0x553A4352, dp(17).toFloat(), 0x665D6A80)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(10), dp(11), dp(10), dp(11))
+            setOnClickListener { changeWaterIntake(amountMl) }
+        }
+        actions.addView(waterAction("+250 ml", 250), LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(waterAction("+500 ml", 500), LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+            leftMargin = dp(8)
+            rightMargin = dp(8)
+        })
+        val reset = TextView(this).apply {
+            text = "Reset"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFB9C3D6.toInt())
+            background = rounded(0x33252D3A, dp(17).toFloat(), 0x445D6A80)
+            isClickable = true
+            setOnClickListener { changeWaterIntake(-dailyWaterIntake()) }
+        }
+        actions.addView(reset, LinearLayout.LayoutParams(0, dp(42), 0.72f))
+        page.addView(actions)
+        return page
+    }
+
+    private fun refreshWaterPage() {
+        val amount = dailyWaterIntake()
+        waterAmountText?.text = "${amount} ml"
+        waterProgress?.progress = amount.coerceAtMost(2000)
+        waterProgress?.progressTintList = android.content.res.ColorStateList.valueOf(themeAccentColor())
+    }
+
     private fun refreshCalendarPage() {
         val page = glanceCalendar ?: return
         (page.findViewWithTag<TextView>("month"))?.text =
@@ -1107,31 +1222,39 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun showGlancePage(index: Int) {
-        val nextPage = index.coerceIn(0, 1)
+        val nextPage = index.coerceIn(0, 2)
         if (nextPage == glancePage) return
         val direction = if (nextPage > glancePage) -1f else 1f
         val container = glanceContainer
         if (container == null) {
-            glancePage = nextPage
-            glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
-            glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
-            glanceDots?.text = if (glancePage == 0) "●   ○" else "○   ●"
-            if (glancePage == 1) refreshCalendarPage()
+            applyGlancePage(nextPage)
             return
         }
         container.animate().cancel()
         container.animate().translationX(direction * dp(34)).alpha(0f).setDuration(115L)
             .setInterpolator(PathInterpolator(0.35f, 0f, 0.7f, 0.2f))
             .withEndAction {
-                glancePage = nextPage
-                glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
-                glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
-                glanceDots?.text = if (glancePage == 0) "●   ○" else "○   ●"
-                if (glancePage == 1) refreshCalendarPage()
+                applyGlancePage(nextPage)
                 container.translationX = -direction * dp(34).toFloat()
                 container.animate().translationX(0f).alpha(1f).setDuration(230L)
                     .setInterpolator(PathInterpolator(0.18f, 0.78f, 0.22f, 1f)).start()
             }.start()
+    }
+
+    private fun applyGlancePage(page: Int) {
+        glancePage = page.coerceIn(0, 2)
+        glanceDashboard?.visibility = if (glancePage == 0) View.VISIBLE else View.GONE
+        glanceCalendar?.visibility = if (glancePage == 1) View.VISIBLE else View.GONE
+        glanceWater?.visibility = if (glancePage == 2) View.VISIBLE else View.GONE
+        glanceDots?.text = when (glancePage) {
+            1 -> "○   ●   ○"
+            2 -> "○   ○   ●"
+            else -> "●   ○   ○"
+        }
+        when (glancePage) {
+            1 -> refreshCalendarPage()
+            2 -> refreshWaterPage()
+        }
     }
 
     private fun nextCalendarEvent(): String? {
@@ -1348,16 +1471,16 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
 
     private fun updateMotionMode(event: NotificationEvent?, mediaActive: Boolean) {
-        val text = listOfNotNull(event?.packageName, event?.title, event?.text, event?.senderName)
-            .joinToString(" ").lowercase(Locale.ROOT)
+        val activityType = event?.let(LiveActivityClassifier::classify)
         val mode = when {
+            activityType == LiveActivityType.CALL -> IslandMotionView.MODE_CALL
+            activityType == LiveActivityType.NAVIGATION -> IslandMotionView.MODE_NAVIGATION
+            activityType == LiveActivityType.ALARM -> IslandMotionView.MODE_ALARM
+            activityType == LiveActivityType.TIMER -> IslandMotionView.MODE_TIMER
+            activityType == LiveActivityType.SCREEN_RECORDING -> IslandMotionView.MODE_SCREEN
+            activityType == LiveActivityType.VOICE_RECORDING -> IslandMotionView.MODE_VOICE
             mediaActive -> IslandMotionView.MODE_MEDIA
-            event?.isDownload == true -> IslandMotionView.MODE_DOWNLOAD
-            listOf("screen recording", "screen recorder", "rekam layar", "perekaman layar", "recording screen")
-                .any { text.contains(it) } -> IslandMotionView.MODE_SCREEN
-            listOf("voice recorder", "voice recording", "audio recording", "perekam suara", "rekam suara", "rekaman suara")
-                .any { text.contains(it) } || (text.contains("record") && text.contains("audio")) ->
-                IslandMotionView.MODE_VOICE
+            activityType == LiveActivityType.DOWNLOAD -> IslandMotionView.MODE_DOWNLOAD
             else -> IslandMotionView.MODE_IDLE
         }
         motionView?.setMode(mode)
@@ -1382,9 +1505,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
         bodyView?.text = event?.let { item ->
             val heading = item.senderName?.takeIf { it.isNotBlank() }
                 ?: item.title?.takeIf { it.isNotBlank() }
-            listOfNotNull(heading, item.text?.takeIf { it.isNotBlank() })
+            val message = listOfNotNull(heading, item.text?.takeIf { it.isNotBlank() })
                 .distinct().joinToString("\n")
                 .ifBlank { "Notifikasi dari ${item.packageName}" }
+            val activity = LiveActivityClassifier.classify(item)
+            if (LiveActivityClassifier.shouldTakeMainSlot(activity)) {
+                "${activity.glyph}  ${activity.label}\n$message"
+            } else message
         } ?: "Tidak ada notifikasi"
 
         val canReply = event?.let { NotificationActionStore.get(it.key) }?.remoteInputs
@@ -1472,6 +1599,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         ).firstOrNull()
 
     private fun notificationPriority(event: NotificationEvent): Int {
+        val activity = LiveActivityClassifier.classify(event)
+        if (activity == LiveActivityType.MESSAGE || activity == LiveActivityType.CALL) return 0
+        if (LiveActivityClassifier.shouldTakeMainSlot(activity)) return 1
         val pkg = event.packageName.lowercase(Locale.ROOT)
         val communicationPackages = listOf(
             "whatsapp", "telegram", "signal", "messenger", "discord", "com.google.android.apps.messaging",
@@ -1932,6 +2062,10 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         const val MODE_VOICE = 2
         const val MODE_DOWNLOAD = 3
         const val MODE_SCREEN = 4
+        const val MODE_CALL = 5
+        const val MODE_NAVIGATION = 6
+        const val MODE_ALARM = 7
+        const val MODE_TIMER = 8
     }
 
     private val density = resources.displayMetrics.density
@@ -2105,6 +2239,46 @@ private class IslandMotionView(context: android.content.Context) : View(context)
                 fillPaint.alpha = (65 + 80 * pulse).toInt()
                 canvas.drawCircle(width - 14f * density, height / 2f, 7.2f * density, fillPaint)
             }
+            MODE_CALL -> {
+                val cx = width - 15f * density
+                val cy = height / 2f
+                fillPaint.color = 0xFF58E39A.toInt()
+                fillPaint.alpha = (150 + 105 * pulse).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, (4.5f + pulse * 2.0f) * density, fillPaint)
+                borderPaint.color = 0xFF58E39A.toInt()
+                borderPaint.alpha = (90 + 100 * pulse).toInt().coerceIn(0, 220)
+                borderPaint.strokeWidth = 1.5f * density
+                canvas.drawCircle(cx, cy, (8f + pulse * 3f) * density, borderPaint)
+            }
+            MODE_NAVIGATION -> {
+                val cx = width - 15f * density
+                val cy = height / 2f
+                val arrow = android.graphics.Path().apply {
+                    moveTo(cx, cy - 8f * density)
+                    lineTo(cx + 6f * density, cy + 7f * density)
+                    lineTo(cx, cy + 4f * density)
+                    lineTo(cx - 6f * density, cy + 7f * density)
+                    close()
+                }
+                canvas.save()
+                canvas.rotate((phase - 0.5f) * 18f, cx, cy)
+                fillPaint.color = 0xFF72D7A2.toInt()
+                fillPaint.alpha = 235
+                canvas.drawPath(arrow, fillPaint)
+                canvas.restore()
+            }
+            MODE_ALARM, MODE_TIMER -> {
+                val cx = width - 15f * density
+                val cy = height / 2f
+                borderPaint.color = if (mode == MODE_ALARM) 0xFFFFB45C.toInt() else accent
+                borderPaint.alpha = (175 + 70 * pulse).toInt().coerceIn(0, 245)
+                borderPaint.strokeWidth = 2f * density
+                canvas.drawCircle(cx, cy, 8f * density, borderPaint)
+                fillPaint.color = borderPaint.color
+                fillPaint.alpha = 245
+                canvas.drawLine(cx, cy, cx, cy - 4.5f * density, fillPaint)
+                canvas.drawLine(cx, cy, cx + 4f * density, cy + 2f * density, fillPaint)
+            }
             else -> {
                 // Visible moving sparkle in idle state.
                 fillPaint.color = Color.WHITE
@@ -2117,7 +2291,41 @@ private class IslandMotionView(context: android.content.Context) : View(context)
     }
 }
 
-/** Lightweight circular download indicator drawn in the collapsed island. */
+/** A small animated spectrum that follows the active media session without a video renderer. */
+private class MediaSpectrumView(context: android.content.Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val density = resources.displayMetrics.density
+    private var phase = 0f
+
+    fun setPhase(value: Float) {
+        phase = value
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+        val count = 25
+        val gap = 2.2f * density
+        val barWidth = (width - gap * (count - 1)) / count
+        val centerY = height / 2f
+        for (i in 0 until count) {
+            val waveA = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 * 1.7 + i * 0.46))
+            val waveB = kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0 * 0.83 + i * 0.21))
+            val amplitude = (4f + (waveA * 0.68 + waveB * 0.32).toFloat() * height * 0.78f)
+                .coerceAtMost(height.toFloat())
+            val left = i * (barWidth + gap)
+            paint.color = if (i in 9..15) 0xFFB9A7FF.toInt() else 0xFF75CFF2.toInt()
+            paint.alpha = (135 + 120 * (amplitude / height)).toInt().coerceIn(0, 255)
+            canvas.drawRoundRect(
+                left, centerY - amplitude / 2f, left + barWidth, centerY + amplitude / 2f,
+                barWidth / 2f, barWidth / 2f, paint
+            )
+        }
+    }
+}
+
+/** Lightweight circular download indicator drawn in the collapsed island. *//** Lightweight circular download indicator drawn in the collapsed island. */
 private class DownloadProgressView(context: android.content.Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414854.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.4f }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.4f; strokeCap = Paint.Cap.ROUND }

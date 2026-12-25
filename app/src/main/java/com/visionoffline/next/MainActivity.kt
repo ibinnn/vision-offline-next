@@ -311,10 +311,10 @@ private fun IndependentThemeSettings() {
     val prefs = remember { context.getSharedPreferences("vision_theme", android.content.Context.MODE_PRIVATE) }
     var pill by remember { mutableStateOf(prefs.getString("pill_style", "classic") ?: "classic") }
     var motion by remember { mutableStateOf(prefs.getString("motion_style", "silk") ?: "silk") }
-    var dashboard by remember { mutableStateOf(prefs.getString("dashboard_style", "aurora_glass") ?: "aurora_glass") }
+    var dashboard by remember { mutableStateOf(prefs.getString("dashboard_style", "nexa_glass") ?: "nexa_glass") }
     val pillOptions = listOf("classic" to "Classic", "crystal" to "Crystal Glass", "outline" to "Outline")
     val motionOptions = listOf("silk" to "Silk", "iris" to "Iris", "black_hole" to "Black Hole", "lightspeed" to "Lightspeed")
-    val dashboardOptions = listOf("aurora_glass" to "Aurora Glass", "smoke_glass" to "Smoke Glass", "crystal_glass" to "Crystal Glass")
+    val dashboardOptions = listOf("nexa_glass" to "Nexa Glass", "smoke_glass" to "Smoke Glass", "crystal_glass" to "Crystal Glass")
     @Composable
     fun choiceRow(title: String, selected: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

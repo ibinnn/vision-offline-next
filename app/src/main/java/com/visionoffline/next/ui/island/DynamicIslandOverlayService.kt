@@ -694,12 +694,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
-            // Ask Android/HyperOS for a real backdrop blur instead of simulating glass
-            // with opacity alone. The translucent surface remains readable if blur is disabled.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                setBlurBehindRadius(dp(28))
-            }
+            // Do not enable FLAG_BLUR_BEHIND: on some Android/OEM builds it
+            // blurs the entire content behind this overlay. Nexa Glass is rendered
+            // locally by its translucent gradients, highlights and edge strokes.
         }
 
         frame.setOnTouchListener { _, event ->

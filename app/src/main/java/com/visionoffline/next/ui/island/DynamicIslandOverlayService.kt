@@ -2436,11 +2436,20 @@ private class IslandMotionView(context: android.content.Context) : View(context)
 
     fun setPhase(value: Float, color: Int) {
         phase = value
-        accent = color
+        if (accent != color) {
+            accent = color
+            rebuildShaders(width, height)
+        }
         invalidate()
     }
 
-    fun setAccent(color: Int) { accent = color; invalidate() }
+    fun setAccent(color: Int) {
+        if (accent != color) {
+            accent = color
+            rebuildShaders(width, height)
+            invalidate()
+        }
+    }
 
     fun setMode(value: Int) {
         if (mode != value) { mode = value; invalidate() }
@@ -2453,6 +2462,11 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         clipPath.reset()
         val radius = h / 2f
         clipPath.addRoundRect(pillRect, radius * 0.9f, radius * 0.9f, android.graphics.Path.Direction.CW)
+        rebuildShaders(w, h)
+    }
+
+    private fun rebuildShaders(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
         silkShader = LinearGradient(
             0f, 0f, w * 0.55f, h.toFloat(),
             intArrayOf(0x00FFFFFF.toInt(), 0x88FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()),

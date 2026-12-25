@@ -1036,13 +1036,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
             contentDescription = "Maskot kucing Nexa dengan headphone"
             layoutParams = LinearLayout.LayoutParams(dp(94), dp(82))
         }
-        ValueAnimator.ofFloat(-3f, 3f).apply {
-            duration = 2100L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { mascot.translationY = it.animatedValue as Float }
-            start()
-        }
+        // NexaMascotView owns its lightweight breathing/blink animation and pauses
+        // automatically when detached, avoiding an orphaned animator in the overlay.
         val mascotCaption = TextView(this).apply {
             text = "NEXA COMPANION  ✦"
             textSize = 8f
@@ -1167,9 +1162,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun createDashboardTile(index: Int): TextView {
         val tile = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            background = DashboardGlassDrawable(dp(24).toFloat(), "nexa_glass")
+            textSize = 12f
+            setTextColor(0xFFF4F0FF.toInt())
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            includeFontPadding = false
+            background = DashboardShortcutDrawable(dp(22).toFloat(), false)
             isClickable = true
             isFocusable = true
             setOnClickListener { performDashboardTileAction(selectedDashboardTile(index)) }
@@ -1198,14 +1196,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 }
             }
         }.getOrNull() else null
-        tile.text = if (customDrawable != null) "" else item.icon
+        tile.text = if (customDrawable != null) item.label else "${item.icon}\n${item.label}"
         tile.setCompoundDrawables(null, customDrawable, null, null)
         tile.contentDescription = "${item.label}${if (status.isNotEmpty()) ", aktif" else ""}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
-        tile.background = rounded(
-            if (status.isNotEmpty()) 0x6640A879 else 0x553A3E49,
-            dp(24).toFloat(),
-            if (status.isNotEmpty()) 0x8867D99A.toInt() else 0x335E6574
-        )
+        tile.background = DashboardShortcutDrawable(dp(22).toFloat(), status.isNotEmpty())
     }
 
     private fun pillSurfaceStyle(): String =
@@ -2684,78 +2678,146 @@ private class DownloadProgressView(context: android.content.Context) : View(cont
 private class NexaMascotView(context: android.content.Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val face = RectF()
-    private val leftEar = android.graphics.Path()
-    private val rightEar = android.graphics.Path()
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 3600L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = android.view.animation.LinearInterpolator()
+        addUpdateListener {
+            phase = it.animatedValue as Float
+            invalidate()
+        }
+    }
+    private var phase = 0f
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!animator.isStarted) animator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        animator.cancel()
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val side = minOf(width, height).toFloat()
         if (side <= 0f) return
         val scale = side / 100f
+        val breath = (kotlin.math.sin(phase * Math.PI * 2.0).toFloat() + 1f) * 0.5f
+        val blinkPhase = (phase * 3f) % 1f
+        val blink = if (blinkPhase > 0.91f && blinkPhase < 0.97f)
+            (1f - kotlin.math.abs(blinkPhase - 0.94f) / 0.03f).coerceIn(0f, 1f) else 0f
         canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         canvas.scale(scale, scale)
+        canvas.translate(0f, -breath * 1.4f)
 
         paint.style = Paint.Style.FILL
         paint.shader = android.graphics.RadialGradient(
-            50f, 52f, 49f,
-            intArrayOf(0x887E65D8.toInt(), 0x337E65D8, 0x007E65D8),
+            50f, 53f, 49f,
+            intArrayOf(0x997E65D8.toInt(), 0x447E65D8, 0x007E65D8),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(50f, 52f, 49f, paint)
+        canvas.drawCircle(50f, 53f, 49f, paint)
         paint.shader = null
 
-        // Soft ears and rounded cat silhouette.
-        paint.color = 0xFF34304F.toInt()
-        leftEar.reset()
-        leftEar.moveTo(22f, 37f); leftEar.lineTo(25f, 8f); leftEar.lineTo(46f, 27f); leftEar.close()
-        rightEar.reset()
-        rightEar.moveTo(54f, 27f); rightEar.lineTo(76f, 8f); rightEar.lineTo(79f, 38f); rightEar.close()
-        canvas.drawPath(leftEar, paint)
-        canvas.drawPath(rightEar, paint)
-        face.set(17f, 20f, 83f, 83f)
-        paint.shader = LinearGradient(20f, 22f, 78f, 84f,
-            intArrayOf(0xFFB9A9E8.toInt(), 0xFF7772A8.toInt(), 0xFF4B496F.toInt()),
+        // Soft ears and layered silhouette.
+        paint.color = 0xFF29263F.toInt()
+        val ears = android.graphics.Path().apply {
+            moveTo(20f, 43f); lineTo(24f, 7f); lineTo(47f, 28f)
+            lineTo(53f, 28f); lineTo(76f, 7f); lineTo(80f, 43f); close()
+        }
+        canvas.drawPath(ears, paint)
+        paint.color = 0xFF8E83B9.toInt()
+        val innerEars = android.graphics.Path().apply {
+            moveTo(27f, 31f); lineTo(28f, 16f); lineTo(41f, 29f); close()
+            moveTo(59f, 29f); lineTo(72f, 16f); lineTo(73f, 31f); close()
+        }
+        canvas.drawPath(innerEars, paint)
+        face.set(15f, 22f, 85f, 86f)
+        paint.shader = LinearGradient(18f, 22f, 82f, 88f,
+            intArrayOf(0xFFD6C8F4.toInt(), 0xFF9187BD.toInt(), 0xFF514B76.toInt()),
             null, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(face, 29f, 29f, paint)
+        canvas.drawRoundRect(face, 31f, 31f, paint)
         paint.shader = null
 
-        // Headphone arch and ear cups.
+        // Headphone band with a subtle highlight.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 7f
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0xFFE0D5FF.toInt()
-        canvas.drawArc(RectF(13f, 11f, 87f, 78f), 195f, 150f, false, paint)
+        paint.color = 0xFF332D4F.toInt()
+        canvas.drawArc(RectF(12f, 10f, 88f, 83f), 195f, 150f, false, paint)
+        paint.strokeWidth = 2f
+        paint.color = 0xFFE9E0FF.toInt()
+        canvas.drawArc(RectF(14f, 12f, 86f, 81f), 198f, 143f, false, paint)
         paint.style = Paint.Style.FILL
-        paint.color = 0xFFB9A6F2.toInt()
-        canvas.drawRoundRect(RectF(10f, 43f, 23f, 67f), 6f, 6f, paint)
-        canvas.drawRoundRect(RectF(77f, 43f, 90f, 67f), 6f, 6f, paint)
+        paint.color = 0xFFC7B4FF.toInt()
+        canvas.drawRoundRect(RectF(8f, 43f, 24f, 70f), 7f, 7f, paint)
+        canvas.drawRoundRect(RectF(76f, 43f, 92f, 70f), 7f, 7f, paint)
+        paint.color = 0xFF7666B3.toInt()
+        canvas.drawRoundRect(RectF(12f, 47f, 20f, 66f), 4f, 4f, paint)
+        canvas.drawRoundRect(RectF(80f, 47f, 88f, 66f), 4f, 4f, paint)
 
-        // Calm closed eyes, nose and blush.
-        paint.color = 0xFF29243F.toInt()
+        // Sleeping expression with a natural blink.
+        paint.color = 0xFF302944.toInt()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2.8f
-        canvas.drawArc(RectF(31f, 47f, 43f, 57f), 15f, 150f, false, paint)
-        canvas.drawArc(RectF(57f, 47f, 69f, 57f), 15f, 150f, false, paint)
+        val eyeHeight = 9f * (1f - blink * 0.82f)
+        canvas.drawArc(RectF(30f, 49f, 44f, 49f + eyeHeight), 12f, 156f, false, paint)
+        canvas.drawArc(RectF(56f, 49f, 70f, 49f + eyeHeight), 12f, 156f, false, paint)
         paint.style = Paint.Style.FILL
-        paint.color = 0x66F3A9D4
-        canvas.drawCircle(29f, 61f, 5f, paint)
-        canvas.drawCircle(71f, 61f, 5f, paint)
+        paint.color = 0x77F4A9D8
+        canvas.drawCircle(28f, 63f, 5f, paint)
+        canvas.drawCircle(72f, 63f, 5f, paint)
         paint.color = 0xFF342B4A.toInt()
-        canvas.drawCircle(50f, 61f, 2.5f, paint)
+        canvas.drawCircle(50f, 63f, 2.4f, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.8f
-        canvas.drawArc(RectF(45f, 61f, 50f, 68f), 0f, 90f, false, paint)
-        canvas.drawArc(RectF(50f, 61f, 55f, 68f), 90f, 90f, false, paint)
+        paint.strokeWidth = 1.7f
+        canvas.drawArc(RectF(45f, 63f, 50f, 70f), 0f, 90f, false, paint)
+        canvas.drawArc(RectF(50f, 63f, 55f, 70f), 90f, 90f, false, paint)
 
-        // Tiny ambient sparkles.
+        // Floating sparkles move independently to make the illustration feel alive.
         paint.style = Paint.Style.FILL
-        paint.color = 0xFFE8DFFF.toInt()
-        canvas.drawCircle(12f, 25f, 2f, paint)
-        canvas.drawCircle(88f, 26f, 1.7f, paint)
-        canvas.drawCircle(80f, 88f, 1.4f, paint)
+        paint.color = 0xFFEDE5FF.toInt()
+        val sparkleX = 13f + ((phase * 1.6f) % 1f) * 74f
+        val sparkleY = 24f + kotlin.math.sin(phase * Math.PI * 2.0).toFloat() * 4f
+        canvas.drawCircle(sparkleX, sparkleY, 1.7f + breath * 0.7f, paint)
+        canvas.drawCircle(88f - sparkleX * 0.18f, 31f + breath * 5f, 1.5f, paint)
+        canvas.drawCircle(80f, 88f, 1.2f + breath * 0.5f, paint)
         canvas.restore()
     }
+}
+
+private class DashboardShortcutDrawable(
+    private val radius: Float,
+    private val active: Boolean
+) : android.graphics.drawable.Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+    }
+    private val rect = RectF()
+    override fun draw(canvas: Canvas) {
+        rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+        val colors = if (active) intArrayOf(0x665D4A91, 0x553D4777, 0x66304467)
+            else intArrayOf(0x554C456F, 0x44343D62, 0x55304460)
+        fill.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        fill.shader = android.graphics.RadialGradient(
+            rect.centerX(), rect.top, rect.width() * 0.8f,
+            intArrayOf(0x22FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        edge.color = if (active) 0x668D8AE0 else 0x336E79A9
+        canvas.drawRoundRect(rect, radius, radius, edge)
+        fill.shader = null
+    }
+    override fun setAlpha(alpha: Int) { fill.alpha = alpha; edge.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { fill.colorFilter = colorFilter; edge.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
 private class DashboardGlassDrawable(private val radius: Float, private val style: String) : android.graphics.drawable.Drawable() {
@@ -2766,10 +2828,10 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     override fun draw(canvas: Canvas) {
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
         val surfaceColors = when (style) {
-            "smoke_glass" -> intArrayOf(0xD83A3D46.toInt(), 0xCC232731.toInt(), 0xE00B0D13.toInt())
-            "crystal_glass" -> intArrayOf(0xDDEAF6FF.toInt(), 0xC34B6078.toInt(), 0xE0101B2A.toInt())
-            "nexa_glass" -> intArrayOf(0xD92A2345.toInt(), 0xD0182038.toInt(), 0xE00A0D19.toInt())
-            else -> intArrayOf(0xD92D244B.toInt(), 0xD01B263D.toInt(), 0xE00C101D.toInt())
+            "smoke_glass" -> intArrayOf(0xC83A3D46.toInt(), 0xB8232731.toInt(), 0xD00B0D13.toInt())
+            "crystal_glass" -> intArrayOf(0xCDEAF6FF.toInt(), 0xB34B6078.toInt(), 0xD0101B2A.toInt())
+            "nexa_glass" -> intArrayOf(0xB92A2345.toInt(), 0xA8182038.toInt(), 0xC80A0D19.toInt())
+            else -> intArrayOf(0xC92D244B.toInt(), 0xB01B263D.toInt(), 0xD00C101D.toInt())
         }
         base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
             surfaceColors, null, Shader.TileMode.CLAMP)
@@ -2783,7 +2845,14 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
         glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
             rect.width() * 0.58f, intArrayOf(blue, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, glow)
-        stroke.color = if (style == "nexa_glass") 0x226F72A5 else 0x335F6878
+        // A faint top reflection gives the surface a glass edge even when the
+        // device disables platform backdrop blur.
+        val reflection = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(rect.left, rect.top, rect.left, rect.top + rect.height() * 0.42f,
+                intArrayOf(0x22FFFFFF, 0x08FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRoundRect(rect, radius, radius, reflection)
+        stroke.color = if (style == "nexa_glass") 0x337F82B8 else 0x335F6878
         canvas.drawRoundRect(rect, radius, radius, stroke)
         base.shader = null
         glow.shader = null

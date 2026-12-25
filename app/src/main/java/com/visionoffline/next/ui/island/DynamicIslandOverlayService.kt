@@ -2890,6 +2890,11 @@ private class DashboardShortcutDrawable(
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         super.onBoundsChange(bounds)
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+        if (bounds.width() <= 0 || bounds.height() <= 0) {
+            surfaceShader = null
+            highlightShader = null
+            return
+        }
         val colors = if (active) intArrayOf(0x665D4A91, 0x553D4777, 0x66304467)
             else intArrayOf(0x554C456F, 0x44343D62, 0x55304460)
         surfaceShader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP)
@@ -2927,6 +2932,13 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         super.onBoundsChange(bounds)
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+        if (bounds.width() <= 0 || bounds.height() <= 0) {
+            baseShader = null
+            purpleGlowShader = null
+            blueGlowShader = null
+            reflectionShader = null
+            return
+        }
         val surfaceColors = when (style) {
             "smoke_glass" -> intArrayOf(0xC83A3D46.toInt(), 0xB8232731.toInt(), 0xD00B0D13.toInt())
             "crystal_glass" -> intArrayOf(0xCDEAF6FF.toInt(), 0xB34B6078.toInt(), 0xD0101B2A.toInt())

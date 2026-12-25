@@ -1978,55 +1978,91 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         borderPaint.alpha = (145 + 105 * pulse).toInt().coerceIn(0, 250)
         canvas.drawRoundRect(bounds, radius, radius, borderPaint)
 
-        // A clearly moving light sweep across the pill, not just a static outline.
-        val sweepX = -width * 0.55f + width * 2.1f * phase
-        val sweep = LinearGradient(
-            sweepX, 0f, sweepX + width * 0.48f, height.toFloat(),
-            intArrayOf(0x00FFFFFF, 0x66FFFFFF, accent, 0x00FFFFFF),
-            floatArrayOf(0f, 0.38f, 0.58f, 1f), Shader.TileMode.CLAMP
-        )
-        fillPaint.shader = sweep
-        fillPaint.alpha = 175
-        canvas.drawRoundRect(
-            width * 0.04f, height * 0.12f, width * 0.96f, height * 0.88f,
-            radius * 0.88f, radius * 0.88f, fillPaint
-        )
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-
+        // Each motion preset has its own unmistakable silhouette and movement.
+        val pillRect = RectF(width * 0.035f, height * 0.10f, width * 0.965f, height * 0.90f)
+        val save = canvas.save()
+        canvas.clipRoundRect(pillRect, radius * 0.9f, radius * 0.9f)
         when (preset) {
-            "iris" -> {
-                fillPaint.color = accent
-                fillPaint.alpha = 205
-                val cx = width * 0.50f
-                val cy = height * 0.50f
-                val orbit = 5f * density
-                for (i in 0 until 3) {
-                    val angle = phase * Math.PI * 2.0 + i * (Math.PI * 2.0 / 3.0)
-                    canvas.drawCircle(cx + kotlin.math.cos(angle).toFloat() * orbit, cy + kotlin.math.sin(angle).toFloat() * orbit,
-                        (2.0f + pulse) * density, fillPaint)
+            "silk" -> {
+                val sweepX = -width * 0.55f + width * 2.1f * phase
+                fillPaint.shader = LinearGradient(sweepX, 0f, sweepX + width * 0.55f, height.toFloat(),
+                    intArrayOf(0x00FFFFFF, 0x88FFFFFF, accent, 0x00FFFFFF),
+                    floatArrayOf(0f, 0.38f, 0.58f, 1f), Shader.TileMode.CLAMP)
+                fillPaint.alpha = 190
+                canvas.drawRoundRect(pillRect, radius, radius, fillPaint)
+                fillPaint.shader = null
+                val path = android.graphics.Path()
+                for (waveIndex in 0..2) {
+                    path.reset()
+                    val baseY = height * (0.34f + waveIndex * 0.16f)
+                    path.moveTo(0f, baseY)
+                    for (x in 0..width.toInt() step 4) {
+                        val y = baseY + kotlin.math.sin(x * 0.035 + phase * Math.PI * 2.0 + waveIndex).toFloat() * (3.5f + waveIndex) * density
+                        path.lineTo(x.toFloat(), y)
+                    }
+                    glowPaint.color = accent
+                    glowPaint.alpha = 65 + waveIndex * 25
+                    glowPaint.strokeWidth = (3.5f - waveIndex * 0.6f) * density
+                    canvas.drawPath(path, glowPaint)
                 }
+            }
+            "iris" -> {
+                val cx = width * (0.28f + 0.44f * ((kotlin.math.sin(phase * Math.PI * 2.0) + 1.0) / 2.0).toFloat())
+                val cy = height * 0.5f
+                for (ring in 0..3) {
+                    borderPaint.color = accent
+                    borderPaint.alpha = 210 - ring * 38
+                    borderPaint.strokeWidth = (2.8f - ring * 0.45f) * density
+                    val r = (7f + ring * 6f + pulse * 3f) * density
+                    canvas.drawCircle(cx, cy, r, borderPaint)
+                }
+                fillPaint.color = Color.WHITE
+                fillPaint.alpha = 245
+                canvas.drawCircle(cx, cy, 3.2f * density, fillPaint)
             }
             "black_hole" -> {
+                val cx = width * 0.5f
+                val cy = height * 0.5f
                 fillPaint.color = Color.BLACK
-                fillPaint.alpha = 235
-                canvas.drawCircle(width * 0.5f, height * 0.5f, 7f * density, fillPaint)
+                fillPaint.alpha = 250
+                canvas.drawCircle(cx, cy, 10f * density, fillPaint)
+                for (ring in 0..2) {
+                    borderPaint.color = if (ring == 0) 0xFFE8D8FF.toInt() else accent
+                    borderPaint.alpha = 235 - ring * 55
+                    borderPaint.strokeWidth = (2.6f - ring * 0.45f) * density
+                    canvas.save()
+                    canvas.rotate((phase * 360f + ring * 48f), cx, cy)
+                    canvas.drawOval(RectF(cx - (13f + ring * 4f) * density, cy - (5f + ring * 2f) * density,
+                        cx + (13f + ring * 4f) * density, cy + (5f + ring * 2f) * density), borderPaint)
+                    canvas.restore()
+                }
                 fillPaint.color = accent
-                fillPaint.alpha = 210
-                val angle = phase * 360f * Math.PI / 180.0
-                canvas.drawCircle(width * 0.5f + kotlin.math.cos(angle).toFloat() * 10f * density,
-                    height * 0.5f + kotlin.math.sin(angle).toFloat() * 5f * density, 2.4f * density, fillPaint)
+                fillPaint.alpha = 230
+                canvas.drawCircle(cx, cy, 2.4f * density, fillPaint)
             }
             "lightspeed" -> {
-                fillPaint.color = Color.WHITE
-                fillPaint.alpha = 175
-                for (i in 0 until 5) {
-                    val x = ((phase * 1.8f + i * 0.23f) % 1f) * width
-                    canvas.drawRoundRect(x, height * (0.25f + i * 0.11f), x + 10f * density,
-                        height * (0.25f + i * 0.11f) + 1.3f * density, 2f, 2f, fillPaint)
+                for (i in 0 until 8) {
+                    val progress = (phase * 1.8f + i * 0.137f) % 1f
+                    val x = progress * (width + 45f * density) - 22f * density
+                    val y = height * (0.18f + (i % 5) * 0.16f)
+                    fillPaint.shader = LinearGradient(x - 24f * density, y, x + 18f * density, y,
+                        intArrayOf(0x00FFFFFF, Color.WHITE, accent), Shader.TileMode.CLAMP)
+                    fillPaint.alpha = 225
+                    canvas.drawRoundRect(x - 23f * density, y, x + 17f * density, y + 1.8f * density,
+                        2f * density, 2f * density, fillPaint)
                 }
+                fillPaint.shader = null
+            }
+            else -> {
+                val sweepX = -width * 0.55f + width * 2.1f * phase
+                fillPaint.shader = LinearGradient(sweepX, 0f, sweepX + width * 0.48f, height.toFloat(),
+                    intArrayOf(0x00FFFFFF, 0x66FFFFFF, accent, 0x00FFFFFF), Shader.TileMode.CLAMP)
+                fillPaint.alpha = 175
+                canvas.drawRoundRect(pillRect, radius, radius, fillPaint)
+                fillPaint.shader = null
             }
         }
+        canvas.restoreToCount(save)
 
         when (mode) {
             MODE_MEDIA, MODE_VOICE -> {
@@ -2122,16 +2158,16 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     override fun draw(canvas: Canvas) {
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
         val surfaceColors = when (style) {
-            "smoke_glass" -> intArrayOf(0xE92A2D33.toInt(), 0xE91C2028.toInt(), 0xE912151B.toInt())
-            "crystal_glass" -> intArrayOf(0xD936414F.toInt(), 0xD9222D3B.toInt(), 0xE9121924.toInt())
-            else -> intArrayOf(0xE922252C.toInt(), 0xE91A1D27.toInt(), 0xE910121A.toInt())
+            "smoke_glass" -> intArrayOf(0xF03A3D46.toInt(), 0xE9232731.toInt(), 0xF00B0D13.toInt())
+            "crystal_glass" -> intArrayOf(0xDDEAF6FF.toInt(), 0xC34B6078.toInt(), 0xF0101B2A.toInt())
+            else -> intArrayOf(0xF02D244B.toInt(), 0xE91B263D.toInt(), 0xF00C101D.toInt())
         }
         base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
             surfaceColors, null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, base)
         val bottom = rect.bottom
-        val purple = if (style == "smoke_glass") 0x553B3D68 else 0x775D2A9D
-        val blue = if (style == "crystal_glass") 0x7762BCEB else 0x66509EDC
+        val purple = when (style) { "smoke_glass" -> 0x554C5365; "crystal_glass" -> 0x5577C7F2; else -> 0xAA873BDB.toInt() }
+        val blue = when (style) { "smoke_glass" -> 0x555B687A; "crystal_glass" -> 0xAA8BDFFF.toInt(); else -> 0xAA329FEA.toInt() }
         glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.32f, bottom - rect.height() * 0.04f,
             rect.width() * 0.62f, intArrayOf(purple, 0x335D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, glow)

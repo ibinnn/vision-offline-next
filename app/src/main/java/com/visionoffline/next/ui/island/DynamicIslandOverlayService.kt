@@ -1224,7 +1224,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         getSharedPreferences("vision_theme", MODE_PRIVATE).getString("dashboard_style", "nexa_glass") ?: "nexa_glass"
 
     private fun themeSkin(): String =
-        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "glass") ?: "glass"
 
     private fun themeStyle(): String = when (themeSkin()) {
         "cyberpunk", "neon", "matrix" -> "cyberpunk"

@@ -864,6 +864,15 @@ class DynamicIslandOverlayService : AccessibilityService() {
         )
     }
 
+    private fun pillSurfaceStyle(): String =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("pill_style", "classic") ?: "classic"
+
+    private fun motionPreset(): String =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("motion_style", "silk") ?: "silk"
+
+    private fun dashboardSurfaceStyle(): String =
+        getSharedPreferences("vision_theme", MODE_PRIVATE).getString("dashboard_style", "aurora_glass") ?: "aurora_glass"
+
     private fun themeSkin(): String =
         getSharedPreferences("vision_theme", MODE_PRIVATE).getString("theme_id", "minimalist") ?: "minimalist"
 
@@ -915,8 +924,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val accent = themeAccentColor()
         val glow = themeGlowEnabled()
         motionView?.setAccent(accent)
-        header?.background = if (expanded) islandShape(topOnly = true)
-            else rounded(Color.BLACK, dp(28).toFloat(), accent)
+        motionView?.setPreset(motionPreset())
+        header?.background = if (expanded) islandShape(topOnly = true) else islandShape(topOnly = false)
         panel?.background = islandShape(topOnly = false)
         header?.elevation = dp(if (glow) 12 else 5).toFloat()
         panel?.elevation = dp(if (glow) 12 else 5).toFloat()
@@ -926,7 +935,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun refreshDashboardTheme() {
-        glanceDashboard?.background = DashboardGlassDrawable(dp(32).toFloat())
+        glanceDashboard?.background = DashboardGlassDrawable(dp(32).toFloat(), dashboardSurfaceStyle())
         val page = glanceDashboard ?: return
         val row = page.getChildAt(page.childCount - 1) as? LinearLayout ?: return
         for (index in 0 until minOf(4, row.childCount)) {
@@ -1742,7 +1751,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun islandShape(topOnly: Boolean): GradientDrawable {
-        val radius = dp(when (themeSkin()) { "compact" -> 18; "rounded", "soft" -> 30; else -> 25 }).toFloat()
+        val radius = dp(when (pillSurfaceStyle()) { "crystal" -> 30; "outline" -> 18; else -> when (themeSkin()) { "compact" -> 18; "rounded", "soft" -> 30; else -> 25 } }).toFloat()
         val accent = themeAccentColor()
         return GradientDrawable().apply {
             val corners = if (topOnly) {
@@ -1772,8 +1781,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 }
                 else -> setColor(Color.BLACK)
             }
-            val strokeWidth = if (themeStyle() == "cyberpunk" || themeSkin() == "outline") dp(2) else dp(1)
-            val stroke = if (themeGlowEnabled() || themeStyle() == "cyberpunk" || themeSkin() == "outline") accent else 0xFF30343B.toInt()
+            val strokeWidth = if (pillSurfaceStyle() == "outline" || themeStyle() == "cyberpunk") dp(2) else dp(1)
+            val stroke = if (pillSurfaceStyle() == "outline") 0xFFE5EAF2.toInt() else if (themeGlowEnabled() || themeStyle() == "cyberpunk" || pillSurfaceStyle() == "crystal") accent else 0xFF30343B.toInt()
             setStroke(strokeWidth, stroke)
         }
     }
@@ -1906,6 +1915,9 @@ private class IslandMotionView(context: android.content.Context) : View(context)
     private var phase = 0f
     private var accent = 0xFF72D7FF.toInt()
     private var mode = MODE_IDLE
+    private var preset = "silk"
+
+    fun setPreset(value: String) { preset = value; invalidate() }
 
     fun setPhase(value: Float, color: Int) {
         phase = value
@@ -1954,6 +1966,40 @@ private class IslandMotionView(context: android.content.Context) : View(context)
         )
         fillPaint.shader = null
         fillPaint.alpha = 255
+
+        when (preset) {
+            "iris" -> {
+                fillPaint.color = accent
+                fillPaint.alpha = 205
+                val cx = width * 0.50f
+                val cy = height * 0.50f
+                val orbit = 5f * density
+                for (i in 0 until 3) {
+                    val angle = phase * Math.PI * 2.0 + i * (Math.PI * 2.0 / 3.0)
+                    canvas.drawCircle(cx + kotlin.math.cos(angle).toFloat() * orbit, cy + kotlin.math.sin(angle).toFloat() * orbit,
+                        (2.0f + pulse) * density, fillPaint)
+                }
+            }
+            "black_hole" -> {
+                fillPaint.color = Color.BLACK
+                fillPaint.alpha = 235
+                canvas.drawCircle(width * 0.5f, height * 0.5f, 7f * density, fillPaint)
+                fillPaint.color = accent
+                fillPaint.alpha = 210
+                val angle = phase * 360f * Math.PI / 180.0
+                canvas.drawCircle(width * 0.5f + kotlin.math.cos(angle).toFloat() * 10f * density,
+                    height * 0.5f + kotlin.math.sin(angle).toFloat() * 5f * density, 2.4f * density, fillPaint)
+            }
+            "lightspeed" -> {
+                fillPaint.color = Color.WHITE
+                fillPaint.alpha = 175
+                for (i in 0 until 5) {
+                    val x = ((phase * 1.8f + i * 0.23f) % 1f) * width
+                    canvas.drawRoundRect(x, height * (0.25f + i * 0.11f), x + 10f * density,
+                        height * (0.25f + i * 0.11f) + 1.3f * density, 2f, 2f, fillPaint)
+                }
+            }
+        }
 
         when (mode) {
             MODE_MEDIA, MODE_VOICE -> {
@@ -2041,22 +2087,29 @@ private class DownloadProgressView(context: android.content.Context) : View(cont
 
 
 /** Translucent dashboard surface with restrained purple/blue ambient light. */
-private class DashboardGlassDrawable(private val radius: Float) : android.graphics.drawable.Drawable() {
+private class DashboardGlassDrawable(private val radius: Float, private val style: String) : android.graphics.drawable.Drawable() {
     private val base = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f }
     private val rect = RectF()
     override fun draw(canvas: Canvas) {
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+        val surfaceColors = when (style) {
+            "smoke_glass" -> intArrayOf(0xE92A2D33.toInt(), 0xE91C2028.toInt(), 0xE912151B.toInt())
+            "crystal_glass" -> intArrayOf(0xD936414F.toInt(), 0xD9222D3B.toInt(), 0xE9121924.toInt())
+            else -> intArrayOf(0xE922252C.toInt(), 0xE91A1D27.toInt(), 0xE910121A.toInt())
+        }
         base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(0xE922252C.toInt(), 0xE91A1D27.toInt(), 0xE910121A.toInt()), Shader.TileMode.CLAMP)
+            surfaceColors, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, base)
         val bottom = rect.bottom
+        val purple = if (style == "smoke_glass") 0x553B3D68 else 0x775D2A9D
+        val blue = if (style == "crystal_glass") 0x7762BCEB else 0x66509EDC
         glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.32f, bottom - rect.height() * 0.04f,
-            rect.width() * 0.62f, intArrayOf(0x775D2A9D, 0x335D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
+            rect.width() * 0.62f, intArrayOf(purple, 0x335D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, glow)
         glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
-            rect.width() * 0.58f, intArrayOf(0x66509EDC, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
+            rect.width() * 0.58f, intArrayOf(blue, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, glow)
         stroke.color = 0x445F6878
         canvas.drawRoundRect(rect, radius, radius, stroke)

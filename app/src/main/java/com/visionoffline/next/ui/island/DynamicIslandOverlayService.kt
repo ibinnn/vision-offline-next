@@ -2749,7 +2749,35 @@ private class DownloadProgressView(context: android.content.Context) : View(cont
 /** Translucent dashboard surface with restrained purple/blue ambient light. */
 private class NexaMascotView(context: android.content.Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val face = RectF()
+    private val face = RectF(15f, 22f, 85f, 86f)
+    private val auraShader = android.graphics.RadialGradient(
+        50f, 53f, 49f,
+        intArrayOf(0x997E65D8.toInt(), 0x447E65D8, 0x007E65D8),
+        null, Shader.TileMode.CLAMP
+    )
+    private val faceShader = LinearGradient(
+        18f, 22f, 82f, 88f,
+        intArrayOf(0xFFD6C8F4.toInt(), 0xFF9187BD.toInt(), 0xFF514B76.toInt()),
+        null, Shader.TileMode.CLAMP
+    )
+    private val ears = android.graphics.Path().apply {
+        moveTo(20f, 43f); lineTo(24f, 7f); lineTo(47f, 28f)
+        lineTo(53f, 28f); lineTo(76f, 7f); lineTo(80f, 43f); close()
+    }
+    private val innerEars = android.graphics.Path().apply {
+        moveTo(27f, 31f); lineTo(28f, 16f); lineTo(41f, 29f); close()
+        moveTo(59f, 29f); lineTo(72f, 16f); lineTo(73f, 31f); close()
+    }
+    private val headphoneOuter = RectF(12f, 10f, 88f, 83f)
+    private val headphoneInner = RectF(14f, 12f, 86f, 81f)
+    private val leftCup = RectF(8f, 43f, 24f, 70f)
+    private val rightCup = RectF(76f, 43f, 92f, 70f)
+    private val leftCupInset = RectF(12f, 47f, 20f, 66f)
+    private val rightCupInset = RectF(80f, 47f, 88f, 66f)
+    private val leftEye = RectF(30f, 49f, 44f, 58f)
+    private val rightEye = RectF(56f, 49f, 70f, 58f)
+    private val mouthLeft = RectF(45f, 63f, 50f, 70f)
+    private val mouthRight = RectF(50f, 63f, 55f, 70f)
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 3600L
         repeatCount = ValueAnimator.INFINITE
@@ -2786,58 +2814,44 @@ private class NexaMascotView(context: android.content.Context) : View(context) {
         canvas.translate(0f, -breath * 1.4f)
 
         paint.style = Paint.Style.FILL
-        paint.shader = android.graphics.RadialGradient(
-            50f, 53f, 49f,
-            intArrayOf(0x997E65D8.toInt(), 0x447E65D8, 0x007E65D8),
-            null, Shader.TileMode.CLAMP
-        )
+        paint.shader = auraShader
         canvas.drawCircle(50f, 53f, 49f, paint)
         paint.shader = null
 
-        // Soft ears and layered silhouette.
         paint.color = 0xFF29263F.toInt()
-        val ears = android.graphics.Path().apply {
-            moveTo(20f, 43f); lineTo(24f, 7f); lineTo(47f, 28f)
-            lineTo(53f, 28f); lineTo(76f, 7f); lineTo(80f, 43f); close()
-        }
         canvas.drawPath(ears, paint)
         paint.color = 0xFF8E83B9.toInt()
-        val innerEars = android.graphics.Path().apply {
-            moveTo(27f, 31f); lineTo(28f, 16f); lineTo(41f, 29f); close()
-            moveTo(59f, 29f); lineTo(72f, 16f); lineTo(73f, 31f); close()
-        }
         canvas.drawPath(innerEars, paint)
-        face.set(15f, 22f, 85f, 86f)
-        paint.shader = LinearGradient(18f, 22f, 82f, 88f,
-            intArrayOf(0xFFD6C8F4.toInt(), 0xFF9187BD.toInt(), 0xFF514B76.toInt()),
-            null, Shader.TileMode.CLAMP)
+
+        paint.shader = faceShader
         canvas.drawRoundRect(face, 31f, 31f, paint)
         paint.shader = null
 
-        // Headphone band with a subtle highlight.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 7f
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = 0xFF332D4F.toInt()
-        canvas.drawArc(RectF(12f, 10f, 88f, 83f), 195f, 150f, false, paint)
+        canvas.drawArc(headphoneOuter, 195f, 150f, false, paint)
         paint.strokeWidth = 2f
         paint.color = 0xFFE9E0FF.toInt()
-        canvas.drawArc(RectF(14f, 12f, 86f, 81f), 198f, 143f, false, paint)
+        canvas.drawArc(headphoneInner, 198f, 143f, false, paint)
+
         paint.style = Paint.Style.FILL
         paint.color = 0xFFC7B4FF.toInt()
-        canvas.drawRoundRect(RectF(8f, 43f, 24f, 70f), 7f, 7f, paint)
-        canvas.drawRoundRect(RectF(76f, 43f, 92f, 70f), 7f, 7f, paint)
+        canvas.drawRoundRect(leftCup, 7f, 7f, paint)
+        canvas.drawRoundRect(rightCup, 7f, 7f, paint)
         paint.color = 0xFF7666B3.toInt()
-        canvas.drawRoundRect(RectF(12f, 47f, 20f, 66f), 4f, 4f, paint)
-        canvas.drawRoundRect(RectF(80f, 47f, 88f, 66f), 4f, 4f, paint)
+        canvas.drawRoundRect(leftCupInset, 4f, 4f, paint)
+        canvas.drawRoundRect(rightCupInset, 4f, 4f, paint)
 
-        // Sleeping expression with a natural blink.
         paint.color = 0xFF302944.toInt()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2.8f
         val eyeHeight = 9f * (1f - blink * 0.82f)
-        canvas.drawArc(RectF(30f, 49f, 44f, 49f + eyeHeight), 12f, 156f, false, paint)
-        canvas.drawArc(RectF(56f, 49f, 70f, 49f + eyeHeight), 12f, 156f, false, paint)
+        leftEye.bottom = 49f + eyeHeight
+        rightEye.bottom = 49f + eyeHeight
+        canvas.drawArc(leftEye, 12f, 156f, false, paint)
+        canvas.drawArc(rightEye, 12f, 156f, false, paint)
         paint.style = Paint.Style.FILL
         paint.color = 0x77F4A9D8
         canvas.drawCircle(28f, 63f, 5f, paint)
@@ -2846,10 +2860,9 @@ private class NexaMascotView(context: android.content.Context) : View(context) {
         canvas.drawCircle(50f, 63f, 2.4f, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.7f
-        canvas.drawArc(RectF(45f, 63f, 50f, 70f), 0f, 90f, false, paint)
-        canvas.drawArc(RectF(50f, 63f, 55f, 70f), 90f, 90f, false, paint)
+        canvas.drawArc(mouthLeft, 0f, 90f, false, paint)
+        canvas.drawArc(mouthRight, 90f, 90f, false, paint)
 
-        // Floating sparkles move independently to make the illustration feel alive.
         paint.style = Paint.Style.FILL
         paint.color = 0xFFEDE5FF.toInt()
         val sparkleX = 13f + ((phase * 1.6f) % 1f) * 74f

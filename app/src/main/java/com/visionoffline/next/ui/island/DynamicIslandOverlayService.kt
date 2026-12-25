@@ -767,7 +767,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val calendarIcon = TextView(this).apply {
             text = "▦"; gravity = Gravity.CENTER; textSize = 24f
             setTextColor(0xFFE4E6ED.toInt())
-            background = rounded(0x553E424D, dp(40).toFloat(), 0x223FFFFFF)
+            background = rounded(0x553E424D, dp(40).toFloat(), 0x22FFFFFF.toInt())
             layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(14) }
         }
         val event = TextView(this).apply {

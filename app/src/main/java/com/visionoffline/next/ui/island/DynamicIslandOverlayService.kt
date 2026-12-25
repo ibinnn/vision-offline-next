@@ -583,7 +583,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val music = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(0xFF20232B.toInt(), dp(20).toFloat(), 0xFF343943.toInt())
+            background = DashboardGlassDrawable(dp(20).toFloat(), "aurora_glass")
             visibility = View.GONE
         }
         val musicTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -989,7 +989,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(9), dp(14), dp(9))
-            background = rounded(0x55383D49, dp(20).toFloat(), 0x445D6879)
+            background = DashboardGlassDrawable(dp(20).toFloat(), "aurora_glass")
             isClickable = true
             isFocusable = true
             contentDescription = "Cuaca sekitar. Ketuk untuk memperbarui."
@@ -1042,7 +1042,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(13), dp(11), dp(14), dp(11))
-            background = rounded(0x553B414D, dp(23).toFloat(), 0x445F6878)
+            background = DashboardGlassDrawable(dp(23).toFloat(), "aurora_glass")
             isClickable = true
             setOnClickListener { openAppForCalendarPermission() }
         }
@@ -1107,7 +1107,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             gravity = Gravity.CENTER
             textSize = 30f
             setTextColor(Color.WHITE)
-            background = rounded(0x553A3E49, dp(24).toFloat(), 0x335E6574)
+            background = DashboardGlassDrawable(dp(24).toFloat(), "aurora_glass")
             isClickable = true
             isFocusable = true
             setOnClickListener { performDashboardTileAction(selectedDashboardTile(index)) }

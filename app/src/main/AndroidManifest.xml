@@ -19,7 +19,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="Vision Offline"
+        android:label="Nexa"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -34,7 +34,7 @@
 
         <service
             android:name=".ui.island.DynamicIslandOverlayService"
-            android:label="Vision Offline Dynamic Island"
+            android:label="Nexa Dynamic Island"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -47,7 +47,7 @@
 
         <service
             android:name=".notification.VisionNotificationListener"
-            android:label="Vision Offline notification access"
+            android:label="Nexa notification access"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>

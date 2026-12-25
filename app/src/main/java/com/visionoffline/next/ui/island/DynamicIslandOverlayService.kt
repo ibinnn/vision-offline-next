@@ -409,8 +409,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = islandShape(topOnly = false)
-            elevation = dp(8).toFloat()
+            background = DashboardGlassDrawable(dp(30).toFloat(), "aurora_glass")
+            elevation = dp(10).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { if (currentEvent != null) openCurrentNotification() }
             visibility = View.GONE
         }
 
@@ -422,8 +425,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
             isClickable = true
             isFocusable = true
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(0x332A303B, dp(14).toFloat(), 0x334B5666)
+            background = DashboardGlassDrawable(dp(18).toFloat(), "aurora_glass")
             contentDescription = "Ketuk untuk membuka notifikasi di aplikasi asal"
+            isClickable = true
+            isFocusable = true
             setOnClickListener { openCurrentNotification() }
         }
 

@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [main, feature/dynamic-island-smooth-reply]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

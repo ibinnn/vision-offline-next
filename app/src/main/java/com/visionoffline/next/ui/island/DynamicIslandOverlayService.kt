@@ -1032,12 +1032,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(dp(112), dp(116))
         }
-        val mascot = TextView(this).apply {
-            text = "🐈‍⬛"
-            textSize = 54f
-            gravity = Gravity.CENTER
-            setShadowLayer(dp(18).toFloat(), 0f, 0f, 0x887E65D8.toInt())
-            contentDescription = "Maskot Nexa"
+        val mascot = NexaMascotView(this).apply {
+            contentDescription = "Maskot kucing Nexa dengan headphone"
             layoutParams = LinearLayout.LayoutParams(dp(94), dp(82))
         }
         ValueAnimator.ofFloat(-3f, 3f).apply {
@@ -2685,6 +2681,83 @@ private class DownloadProgressView(context: android.content.Context) : View(cont
 
 
 /** Translucent dashboard surface with restrained purple/blue ambient light. */
+private class NexaMascotView(context: android.content.Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val face = RectF()
+    private val leftEar = android.graphics.Path()
+    private val rightEar = android.graphics.Path()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val side = minOf(width, height).toFloat()
+        if (side <= 0f) return
+        val scale = side / 100f
+        canvas.save()
+        canvas.translate((width - side) / 2f, (height - side) / 2f)
+        canvas.scale(scale, scale)
+
+        paint.style = Paint.Style.FILL
+        paint.shader = android.graphics.RadialGradient(
+            50f, 52f, 49f,
+            intArrayOf(0x887E65D8.toInt(), 0x337E65D8, 0x007E65D8),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(50f, 52f, 49f, paint)
+        paint.shader = null
+
+        // Soft ears and rounded cat silhouette.
+        paint.color = 0xFF34304F.toInt()
+        leftEar.reset()
+        leftEar.moveTo(22f, 37f); leftEar.lineTo(25f, 8f); leftEar.lineTo(46f, 27f); leftEar.close()
+        rightEar.reset()
+        rightEar.moveTo(54f, 27f); rightEar.lineTo(76f, 8f); rightEar.lineTo(79f, 38f); rightEar.close()
+        canvas.drawPath(leftEar, paint)
+        canvas.drawPath(rightEar, paint)
+        face.set(17f, 20f, 83f, 83f)
+        paint.shader = LinearGradient(20f, 22f, 78f, 84f,
+            intArrayOf(0xFFB9A9E8.toInt(), 0xFF7772A8.toInt(), 0xFF4B496F.toInt()),
+            null, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(face, 29f, 29f, paint)
+        paint.shader = null
+
+        // Headphone arch and ear cups.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 7f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = 0xFFE0D5FF.toInt()
+        canvas.drawArc(RectF(13f, 11f, 87f, 78f), 195f, 150f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFFB9A6F2.toInt()
+        canvas.drawRoundRect(RectF(10f, 43f, 23f, 67f), 6f, 6f, paint)
+        canvas.drawRoundRect(RectF(77f, 43f, 90f, 67f), 6f, 6f, paint)
+
+        // Calm closed eyes, nose and blush.
+        paint.color = 0xFF29243F.toInt()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.8f
+        canvas.drawArc(RectF(31f, 47f, 43f, 57f), 15f, 150f, false, paint)
+        canvas.drawArc(RectF(57f, 47f, 69f, 57f), 15f, 150f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = 0x66F3A9D4
+        canvas.drawCircle(29f, 61f, 5f, paint)
+        canvas.drawCircle(71f, 61f, 5f, paint)
+        paint.color = 0xFF342B4A.toInt()
+        canvas.drawCircle(50f, 61f, 2.5f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.8f
+        canvas.drawArc(RectF(45f, 61f, 50f, 68f), 0f, 90f, false, paint)
+        canvas.drawArc(RectF(50f, 61f, 55f, 68f), 90f, 90f, false, paint)
+
+        // Tiny ambient sparkles.
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFFE8DFFF.toInt()
+        canvas.drawCircle(12f, 25f, 2f, paint)
+        canvas.drawCircle(88f, 26f, 1.7f, paint)
+        canvas.drawCircle(80f, 88f, 1.4f, paint)
+        canvas.restore()
+    }
+}
+
 private class DashboardGlassDrawable(private val radius: Float, private val style: String) : android.graphics.drawable.Drawable() {
     private val base = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)

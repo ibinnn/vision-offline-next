@@ -1,6 +1,7 @@
 package com.visionoffline.next.notification
 
 import android.app.Notification
+import android.app.Person
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -164,32 +165,37 @@ class VisionNotificationListener : NotificationListenerService() {
             downloadTerms.any { content.contains(it) }
     }
 
+    private fun messageBundles(extras: Bundle): List<Bundle> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return emptyList()
+        @Suppress("DEPRECATION")
+        return extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            ?.mapNotNull { it as? Bundle }
+            .orEmpty()
+    }
+
     private fun extractMessageSender(extras: Bundle): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
-        val rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
-        return runCatching {
-            Notification.MessagingStyle.Message
-                .getMessagesFromBundleArray(rawMessages)
-                .lastOrNull { !it.text.isNullOrBlank() }
-                ?.let { message ->
-                    (message.senderPerson?.name ?: message.sender)?.toString()?.trim()
-                }?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        val latest = messageBundles(extras)
+            .lastOrNull { !it.getCharSequence("text").isNullOrBlank() }
+            ?: return null
+
+        val legacySender = latest.getCharSequence("sender")?.toString()?.trim()
+        if (!legacySender.isNullOrEmpty()) return legacySender
+
+        // Person was added in API 28; read it only on supported Android versions.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            val person = latest.getParcelable("sender_person") as? Person
+            return person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        return null
     }
 
     private fun extractMessageText(extras: Bundle): String? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-            if (rawMessages != null) {
-                val latest = runCatching {
-                    Notification.MessagingStyle.Message
-                        .getMessagesFromBundleArray(rawMessages)
-                        .lastOrNull { !it.text.isNullOrBlank() }
-                        ?.text?.toString()
-                }.getOrNull()
-                if (!latest.isNullOrBlank()) return latest
-            }
-        }
+        val latest = messageBundles(extras)
+            .lastOrNull { !it.getCharSequence("text").isNullOrBlank() }
+            ?.getCharSequence("text")
+            ?.toString()
+        if (!latest.isNullOrBlank()) return latest
 
         return sequenceOf(
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT),

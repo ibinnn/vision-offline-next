@@ -302,6 +302,51 @@ private fun ThemeSettings(
 }
 
 @Composable
+private fun IndependentThemeSettings() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("vision_theme", android.content.Context.MODE_PRIVATE) }
+    var pill by remember { mutableStateOf(prefs.getString("pill_style", "classic") ?: "classic") }
+    var motion by remember { mutableStateOf(prefs.getString("motion_style", "silk") ?: "silk") }
+    var dashboard by remember { mutableStateOf(prefs.getString("dashboard_style", "aurora_glass") ?: "aurora_glass") }
+    val pillOptions = listOf("classic" to "Classic", "crystal" to "Crystal Glass", "outline" to "Outline")
+    val motionOptions = listOf("silk" to "Silk", "iris" to "Iris", "black_hole" to "Black Hole", "lightspeed" to "Lightspeed")
+    val dashboardOptions = listOf("aurora_glass" to "Aurora Glass", "smoke_glass" to "Smoke Glass", "crystal_glass" to "Crystal Glass")
+    @Composable
+    fun choiceRow(title: String, selected: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                options.forEach { (id, label) ->
+                    TextButton(onClick = { onSelect(id) }) {
+                        Text(if (selected == id) "✓ $label" else label, color = if (selected == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Kustomisasi per bagian", style = MaterialTheme.typography.titleMedium)
+            Text("Pilih bentuk pill, animasi, dan dashboard secara independen. Kombinasikan sesukamu.")
+            choiceRow("Pill Style", pill, pillOptions) {
+                pill = it
+                prefs.edit().putString("pill_style", it).apply()
+            }
+            androidx.compose.material3.HorizontalDivider()
+            choiceRow("Motion", motion, motionOptions) {
+                motion = it
+                prefs.edit().putString("motion_style", it).apply()
+            }
+            androidx.compose.material3.HorizontalDivider()
+            choiceRow("Dashboard Nexa", dashboard, dashboardOptions) {
+                dashboard = it
+                prefs.edit().putString("dashboard_style", it).apply()
+            }
+        }
+    }
+}
+
+@Composable
 private fun BoxThemePreview(option: ThemeOption) {
     androidx.compose.foundation.layout.Box(
         modifier = Modifier.fillMaxSize(),
@@ -486,8 +531,9 @@ private fun VisionOfflineApp(
                 ) {
                     Text("Status dan pengaturan", style = MaterialTheme.typography.headlineSmall)
 
-                SettingsGroup("Tema", "Warna dan gaya Dynamic Island & Nexa") {
+                SettingsGroup("Tema", "Pilih tema global atau atur setiap bagian secara terpisah") {
                     ThemeSettings(selected = themeId, glow = themeGlow, gradient = themeGradient, onThemeChange = onThemeChange, onGlowChange = onThemeGlowChange, onGradientChange = onThemeGradientChange)
+                    IndependentThemeSettings()
                 }
 
                 SettingsGroup("Nexa", "Atur empat pintasan dashboard") {

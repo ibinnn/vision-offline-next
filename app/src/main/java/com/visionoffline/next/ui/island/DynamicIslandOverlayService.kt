@@ -1992,8 +1992,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun expandedContentHeightDp(): Int {
         val requested = when {
             replyMode -> REPLY_EXPANDED_HEIGHT_DP
-            isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
             currentEvent != null -> INFO_EXPANDED_HEIGHT_DP
+            isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
             else -> GLANCE_EXPANDED_HEIGHT_DP
         }
         // Keep the overlay well inside the usable display area on compact phones,

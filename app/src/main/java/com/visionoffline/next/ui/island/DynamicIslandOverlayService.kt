@@ -2079,6 +2079,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val detailsLp = details.layoutParams as FrameLayout.LayoutParams
         val startDetailsWidth = detailsLp.width
 
+        // Grow the touch window once before opening; animate only its child views.
+        // Repeated WindowManager relayouts on every frame can stall touch dispatch on OEM ROMs.
+        if (value) {
+            params.width = targetWidth
+            params.height = targetHeight
+            runCatching { windowManager?.updateViewLayout(frame, params) }
+        }
+
         sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (value) 360L else 260L
             interpolator = PathInterpolator(
@@ -2089,15 +2097,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
             )
             addUpdateListener { animator ->
                 val fraction = animator.animatedValue as Float
-                params.width = (startWidth + (targetWidth - startWidth) * fraction).toInt()
-                params.height = (startHeight + (targetHeight - startHeight) * fraction).toInt()
                 val lp = heading.layoutParams as FrameLayout.LayoutParams
                 lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
                 heading.layoutParams = lp
                 motionLp?.let { it.width = (startMotionWidth + (targetWidth - startMotionWidth) * fraction).toInt(); motionView?.layoutParams = it }
                 detailsLp.width = (startDetailsWidth + (targetWidth - startDetailsWidth) * fraction).toInt()
                 details.layoutParams = detailsLp
-                runCatching { windowManager?.updateViewLayout(frame, params) }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {

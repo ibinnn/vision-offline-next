@@ -530,7 +530,7 @@ private fun VisionOfflineApp(
             dismissButton = { TextButton(onClick = onDismissAccessibilityGuide) { Text("Nanti") } }
         )
         Scaffold(
-            topBar = { TopAppBar(title = { Text("Vision Offline") }) }
+            topBar = { TopAppBar(title = { Text("Nexa") }) }
         ) { padding ->
             Surface(modifier = Modifier.fillMaxSize()) {
                 Column(

@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
     private var islandWidthDp by mutableStateOf(168)
     private var islandHeightDp by mutableStateOf(44)
     private var islandExpandedWidthDp by mutableStateOf(352)
-    private var themeId by mutableStateOf("minimalist")
+    private var themeId by mutableStateOf("glass")
     private var themeGlow by mutableStateOf(true)
     private var themeGradient by mutableStateOf(true)
 
@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
             islandExpandedWidthDp = prefs.getInt("expanded_width", 352).coerceIn(240, 390)
         }
         getSharedPreferences("vision_theme", MODE_PRIVATE).let { prefs ->
-            val savedTheme = prefs.getString("theme_id", "minimalist") ?: "minimalist"
+            val savedTheme = prefs.getString("theme_id", "glass") ?: "glass"
             themeId = if (themeOptions.any { it.id == savedTheme }) savedTheme else when (savedTheme) { "cyberpunk" -> "cyberpunk"; "glass" -> "glass"; "premium" -> "premium"; "aurora" -> "aurora"; else -> "minimalist" }
             if (themeId != savedTheme) prefs.edit().putString("theme_id", themeId).apply()
             themeGlow = prefs.getBoolean("glow", true)

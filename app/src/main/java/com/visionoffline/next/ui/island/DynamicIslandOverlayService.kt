@@ -281,12 +281,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun createOverlay() {
-        val frame = FrameLayout(this).apply {
+        val frame = AccessibleOverlayFrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
         }
 
-        val heading = LinearLayout(this).apply {
+        val heading = AccessibleIslandHeaderLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), 0, dp(10), 0)
@@ -561,20 +561,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setOnClickListener { showGlancePage((glancePage + 1) % 3) }
         }
         glance.addView(dots)
-        glance.setOnTouchListener(object : View.OnTouchListener {
-            var downX = 0f
-            override fun onTouch(v: View, event: MotionEvent): Boolean {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { downX = event.x; return true }
-                    MotionEvent.ACTION_UP -> {
-                        val dx = event.x - downX
-                        if (kotlin.math.abs(dx) > dp(35)) showGlancePage(if (dx < 0) (glancePage + 1) % 3 else (glancePage + 2) % 3)
-                        return true
-                    }
-                }
-                return true
-            }
-        })
         glanceContainer = glance
         glanceDashboard = dash
         glanceCalendar = calendar
@@ -698,8 +684,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
             // locally by its translucent gradients, highlights and edge strokes.
         }
 
-        frame.setOnTouchListener { _, event ->
+        frame.isClickable = true
+        frame.setOnTouchListener { view, event ->
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && expanded && !replyMode) {
+                view.performClick()
                 setExpanded(false)
                 true
             } else false
@@ -2976,4 +2964,19 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { base.colorFilter = colorFilter; glow.colorFilter = colorFilter; invalidateSelf() }
     @Deprecated("Deprecated in Android")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+
+private class AccessibleIslandHeaderLayout(context: android.content.Context) : LinearLayout(context) {
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+}
+
+private class AccessibleOverlayFrameLayout(context: android.content.Context) : FrameLayout(context) {
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
 }

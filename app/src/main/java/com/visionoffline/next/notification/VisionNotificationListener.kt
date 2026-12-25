@@ -166,7 +166,6 @@ class VisionNotificationListener : NotificationListenerService() {
     }
 
     private fun messageBundles(extras: Bundle): List<Bundle> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return emptyList()
         @Suppress("DEPRECATION")
         return extras.getParcelableArray(Notification.EXTRA_MESSAGES)
             ?.mapNotNull { it as? Bundle }
@@ -215,7 +214,7 @@ class VisionNotificationListener : NotificationListenerService() {
         fun isConnected(): Boolean = activeInstance != null
 
         fun requestReconnect(context: android.content.Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activeInstance == null) {
+            if (activeInstance == null) {
                 runCatching {
                     NotificationListenerService.requestRebind(
                         android.content.ComponentName(context, VisionNotificationListener::class.java)

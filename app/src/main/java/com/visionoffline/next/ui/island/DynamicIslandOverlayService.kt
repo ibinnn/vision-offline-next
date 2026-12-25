@@ -6,6 +6,9 @@ import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.ActivityManager
 import android.os.BatteryManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.content.IntentFilter
 import android.provider.CalendarContract
 import android.content.pm.PackageManager
@@ -14,6 +17,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import android.app.NotificationChannel
 import android.app.AlertDialog
 import android.media.session.MediaController
@@ -82,6 +88,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var notificationIconView: ImageView? = null
     private var notificationCountView: TextView? = null
     private var downloadProgressView: DownloadProgressView? = null
+    private var weatherText: TextView? = null
+    private var weatherStatus: TextView? = null
+    private var weatherRequestActive = false
+    private var weatherLocationListener: LocationListener? = null
+    private var weatherTimeout: Runnable? = null
     private var lastMediaActive = false
     private val notificationTimerTicker = object : Runnable {
         override fun run() {
@@ -179,6 +190,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         NotificationEventStore.addObserver(observer)
         currentEvent = preferredNotificationEvent()
         renderEvent()
+        restoreWeatherCache()
+        if (hasApproximateLocationPermission()) refreshWeather()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -745,6 +758,188 @@ class DynamicIslandOverlayService : AccessibilityService() {
             }
     }
 
+    private fun hasApproximateLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun restoreWeatherCache() {
+        val prefs = getSharedPreferences("nexa_weather_cache", MODE_PRIVATE)
+        weatherText?.text = prefs.getString("summary", null) ?: "Ketuk untuk memuat cuaca"
+        weatherStatus?.text = prefs.getString("details", null) ?: "Lokasi perkiraan · tidak disimpan"
+    }
+
+    private fun refreshWeather() {
+        if (weatherRequestActive) return
+        if (!hasApproximateLocationPermission()) {
+            weatherText?.text = "Izinkan lokasi perkiraan"
+            weatherStatus?.text = "Buka pengaturan Nexa untuk memberi izin"
+            Toast.makeText(this, "Izinkan lokasi perkiraan di pengaturan aplikasi", Toast.LENGTH_SHORT).show()
+            runCatching {
+                startActivity(Intent(this, com.visionoffline.next.MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
+
+        val locationManager = getSystemService(LOCATION_SERVICE) as? LocationManager
+        if (locationManager == null || !locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            weatherText?.text = "Lokasi perangkat tidak aktif"
+            weatherStatus?.text = "Ketuk untuk membuka pengaturan lokasi"
+            weatherText?.setOnClickListener {
+                runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            weatherStatus?.setOnClickListener {
+                runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            return
+        }
+
+        weatherText?.setOnClickListener { refreshWeather() }
+        weatherStatus?.setOnClickListener { refreshWeather() }
+        weatherText?.text = "Memuat cuaca sekitar…"
+        weatherStatus?.text = "Meminta lokasi perkiraan dari Android"
+        weatherRequestActive = true
+
+        val onLocation: (Location) -> Unit = { location ->
+            weatherTimeout?.let(mainHandler::removeCallbacks)
+            weatherTimeout = null
+            weatherLocationListener?.let { listener -> runCatching { locationManager.removeUpdates(listener) } }
+            weatherLocationListener = null
+            fetchWeatherForCoordinates(location.latitude, location.longitude)
+        }
+
+        val freshCached = runCatching {
+            locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        }.getOrNull()?.takeIf { System.currentTimeMillis() - it.time < 15L * 60L * 1000L }
+
+        if (freshCached != null) {
+            onLocation(freshCached)
+            return
+        }
+
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                onLocation(location)
+            }
+            @Deprecated("Deprecated in Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+            override fun onProviderEnabled(provider: String) = Unit
+            override fun onProviderDisabled(provider: String) {
+                weatherRequestActive = false
+                weatherText?.text = "Lokasi perangkat tidak aktif"
+                weatherStatus?.text = "Aktifkan lokasi lalu ketuk untuk mencoba lagi"
+            }
+        }
+        weatherLocationListener = listener
+        weatherTimeout = Runnable {
+            runCatching { locationManager.removeUpdates(listener) }
+            weatherLocationListener = null
+            weatherRequestActive = false
+            weatherText?.text = "Lokasi belum ditemukan"
+            weatherStatus?.text = "Periksa lokasi perangkat lalu ketuk untuk mencoba lagi"
+        }.also { mainHandler.postDelayed(it, 15_000L) }
+
+        @Suppress("DEPRECATION")
+        runCatching {
+            locationManager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, listener, Looper.getMainLooper())
+        }.onFailure {
+            weatherTimeout?.let(mainHandler::removeCallbacks)
+            weatherTimeout = null
+            weatherRequestActive = false
+            weatherText?.text = "Tidak bisa membaca lokasi"
+            weatherStatus?.text = "Coba aktifkan layanan lokasi perangkat"
+        }
+    }
+
+    private fun fetchWeatherForCoordinates(latitude: Double, longitude: Double) {
+        // Round to roughly kilometre-scale precision before the direct weather request.
+        val roundedLatitude = String.format(Locale.US, "%.2f", latitude)
+        val roundedLongitude = String.format(Locale.US, "%.2f", longitude)
+        Thread({
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "https://api.open-meteo.com/v1/forecast" +
+                    "?latitude=$roundedLatitude&longitude=$roundedLongitude" +
+                    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code" +
+                    "&timezone=auto"
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = connection.inputStream.bufferedReader().use { it.readText() }
+                val current = JSONObject(payload).optJSONObject("current")
+                    ?: throw IllegalStateException("Current weather missing")
+                val temperature = current.optDouble("temperature_2m", Double.NaN)
+                val feelsLike = current.optDouble("apparent_temperature", Double.NaN)
+                val humidity = current.optInt("relative_humidity_2m", -1)
+                val code = current.optInt("weather_code", -1)
+                if (temperature.isNaN()) throw IllegalStateException("Temperature missing")
+                val summary = "${weatherEmoji(code)}  ${temperature.toInt()}° · ${weatherDescription(code)}"
+                val details = buildString {
+                    if (!feelsLike.isNaN()) append("Terasa ${feelsLike.toInt()}°")
+                    if (humidity >= 0) {
+                        if (isNotEmpty()) append("  ·  ")
+                        append("Kelembapan $humidity%")
+                    }
+                    if (isNotEmpty()) append("  ·  ")
+                    append("Open-Meteo")
+                }
+                getSharedPreferences("nexa_weather_cache", MODE_PRIVATE).edit()
+                    .putString("summary", summary)
+                    .putString("details", details)
+                    .putLong("updated_at", System.currentTimeMillis())
+                    .apply()
+                mainHandler.post {
+                    weatherRequestActive = false
+                    weatherText?.text = summary
+                    weatherStatus?.text = details
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    weatherRequestActive = false
+                    restoreWeatherCache()
+                    if (getSharedPreferences("nexa_weather_cache", MODE_PRIVATE).getString("summary", null) == null) {
+                        weatherText?.text = "Cuaca belum tersedia"
+                        weatherStatus?.text = "Periksa koneksi lalu ketuk untuk mencoba lagi"
+                    } else {
+                        weatherStatus?.text = "Data terakhir · Open-Meteo"
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }, "NexaWeather").start()
+    }
+
+    private fun weatherDescription(code: Int): String = when (code) {
+        0 -> "Cerah"
+        1 -> "Cerah berawan"
+        2 -> "Berawan sebagian"
+        3 -> "Mendung"
+        45, 48 -> "Berkabut"
+        in 51..55 -> "Gerimis"
+        in 56..57 -> "Gerimis beku"
+        in 61..65 -> "Hujan"
+        in 66..67 -> "Hujan beku"
+        in 71..77 -> "Salju"
+        in 80..82 -> "Hujan lokal"
+        in 85..86 -> "Salju lokal"
+        95, 96, 99 -> "Badai petir"
+        else -> "Cuaca saat ini"
+    }
+
+    private fun weatherEmoji(code: Int): String = when (code) {
+        0 -> "☀"
+        1, 2 -> "🌤"
+        3 -> "☁"
+        45, 48 -> "🌫"
+        in 51..67, in 80..82 -> "🌧"
+        in 71..86 -> "❄"
+        95, 96, 99 -> "⛈"
+        else -> "🌡"
+    }
+
     private fun buildDashboardPage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -784,6 +979,59 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         val ramLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         ramLp.topMargin = dp(-5); page.addView(ram, ramLp)
+
+        val weatherCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = rounded(0x55383D49, dp(20).toFloat(), 0x445D6879)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Cuaca sekitar. Ketuk untuk memperbarui."
+            setOnClickListener { refreshWeather() }
+        }
+        val weatherIcon = TextView(this).apply {
+            text = "☁"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFB9D8F2.toInt())
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(42)).apply { rightMargin = dp(12) }
+        }
+        val weatherInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val weatherHeading = TextView(this).apply {
+            text = "WEATHER  ·  OPEN-METEO"
+            textSize = 9.5f
+            letterSpacing = 0.08f
+            setTextColor(0xFFB9C3D6.toInt())
+        }
+        val weatherValue = TextView(this).apply {
+            text = "Ketuk untuk memuat cuaca"
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        weatherText = weatherValue
+        val weatherDetails = TextView(this).apply {
+            text = "Lokasi perkiraan · tidak disimpan"
+            textSize = 10.5f
+            setTextColor(0xFFB9BBC5.toInt())
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        weatherStatus = weatherDetails
+        weatherInfo.addView(weatherHeading)
+        weatherInfo.addView(weatherValue)
+        weatherInfo.addView(weatherDetails)
+        weatherCard.addView(weatherIcon)
+        weatherCard.addView(weatherInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val weatherLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64))
+        weatherLp.topMargin = dp(10)
+        page.addView(weatherCard, weatherLp)
 
         val eventCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2025,6 +2273,11 @@ class DynamicIslandOverlayService : AccessibilityService() {
         mainHandler.removeCallbacks(mediaProgressTicker)
         mainHandler.removeCallbacks(mediaSessionRetry)
         mainHandler.removeCallbacks(notificationTimerTicker)
+        weatherTimeout?.let(mainHandler::removeCallbacks)
+        weatherLocationListener?.let { listener ->
+            runCatching { (getSystemService(LOCATION_SERVICE) as? LocationManager)?.removeUpdates(listener) }
+        }
+        weatherLocationListener = null
         root?.let { view -> runCatching { windowManager?.removeView(view) } }
         root = null
         header = null

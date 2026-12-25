@@ -719,60 +719,73 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun buildDashboardPage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(0xFF08090D.toInt(), dp(25).toFloat(), dashboardAccentColor())
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = DashboardGlassDrawable(dp(32).toFloat())
+            clipToPadding = false
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val date = TextView(this).apply {
-            setTextColor(0xFFBFC3CE.toInt()); textSize = 12f
-            text = "NEXA  ·  " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault()))
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            layoutParams = LinearLayout.LayoutParams(0, dp(30), 1f)
+            setTextColor(0xFFF0F1F7.toInt()); textSize = 15f
+            text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault()))
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
         }
         val battery = TextView(this).apply {
             val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-            text = if (level >= 0 && scale > 0) "⚡ ${level * 100 / scale}%" else "Battery"
-            setTextColor(0xFF70E39A.toInt()); textSize = 12f
-            typeface = Typeface.create("sans-serif-semibold", Typeface.NORMAL)
-            background = rounded(0xFF172A22.toInt(), dp(14).toFloat(), 0xFF28543B.toInt())
-            setPadding(dp(9), dp(5), dp(9), dp(5))
+            text = if (level >= 0 && scale > 0) "▰  ${level * 100 / scale}%" else "Battery"
+            setTextColor(Color.WHITE); textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(7), dp(3), dp(3), dp(3))
         }
         top.addView(date); top.addView(battery); page.addView(top)
         val clock = TextView(this).apply {
             text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
-            setTextColor(dashboardAccentColor()); textSize = 52f; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setPadding(0, dp(2), 0, 0)
+            setTextColor(Color.WHITE); textSize = 56f
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setPadding(0, dp(3), 0, 0)
         }
         page.addView(clock)
         val memory = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
         val ram = TextView(this).apply {
-            text = "RAM  ·  " + String.format(Locale.getDefault(), "%.1f GB free", memInfo.availMem / (1024.0 * 1024 * 1024))
-            setTextColor(0xFFB8BBC5.toInt()); textSize = 11f
+            text = "▦  " + String.format(Locale.getDefault(), "%.1f GB free", memInfo.availMem / (1024.0 * 1024 * 1024))
+            setTextColor(0xFFB9BBC6.toInt()); textSize = 14f
         }
         val ramLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        ramLp.topMargin = dp(-3); page.addView(ram, ramLp)
-        val event = TextView(this).apply {
-            val allowed = ContextCompat.checkSelfPermission(this@DynamicIslandOverlayService, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-            text = if (!allowed) "▦   Izinkan akses kalender" else "▦   ${nextCalendarEvent() ?: "Tidak ada agenda mendatang"}"
-            setTextColor(0xFFE1E4EB.toInt()); textSize = 12f
-            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-            background = rounded(0xFF191C24.toInt(), dp(17).toFloat(), 0xFF303541.toInt())
-            setPadding(dp(13), dp(12), dp(13), dp(12))
+        ramLp.topMargin = dp(-5); page.addView(ram, ramLp)
+
+        val eventCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(11), dp(14), dp(11))
+            background = rounded(0x553B414D, dp(23).toFloat(), 0x445F6878)
+            isClickable = true
             setOnClickListener { openAppForCalendarPermission() }
         }
-        val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        eventLp.topMargin = dp(13); page.addView(event, eventLp)
-        val shortcuts = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val calendarIcon = TextView(this).apply {
+            text = "▦"; gravity = Gravity.CENTER; textSize = 24f
+            setTextColor(0xFFE4E6ED.toInt())
+            background = rounded(0x553E424D, dp(40).toFloat(), 0x223FFFFFF)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(14) }
         }
+        val event = TextView(this).apply {
+            val allowed = ContextCompat.checkSelfPermission(this@DynamicIslandOverlayService, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+            text = if (!allowed) "Izinkan akses kalender" else nextCalendarEvent() ?: "No upcoming events"
+            setTextColor(0xFFE4E6ED.toInt()); textSize = 16f
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        eventCard.addView(calendarIcon)
+        eventCard.addView(event, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(78))
+        eventLp.topMargin = dp(18); page.addView(eventCard, eventLp)
+
+        val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         repeat(4) { index ->
             val tile = createDashboardTile(index)
-            val tileLp = LinearLayout.LayoutParams(0, dp(72), 1f)
-            if (index > 0) tileLp.leftMargin = dp(8)
+            val tileLp = LinearLayout.LayoutParams(0, dp(78), 1f)
+            if (index > 0) tileLp.leftMargin = dp(9)
             shortcuts.addView(tile, tileLp)
         }
         val shortcutLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -810,10 +823,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun createDashboardTile(index: Int): TextView {
         val tile = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 12f
+            textSize = 30f
             setTextColor(Color.WHITE)
-            setPadding(dp(3), dp(8), dp(3), dp(8))
-            background = rounded(0xFF1A1D25.toInt(), dp(18).toFloat(), 0xFF414451.toInt())
+            background = rounded(0x553A3E49, dp(24).toFloat(), 0x335E6574)
             isClickable = true
             isFocusable = true
             setOnClickListener { performDashboardTileAction(selectedDashboardTile(index)) }
@@ -838,24 +850,17 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val customDrawable = if (customIconUri.isNotBlank()) runCatching {
             contentResolver.openInputStream(Uri.parse(customIconUri))?.use { stream ->
                 BitmapFactory.decodeStream(stream)?.let { bitmap ->
-                    BitmapDrawable(resources, bitmap).apply { setBounds(0, 0, dp(25), dp(25)) }
+                    BitmapDrawable(resources, bitmap).apply { setBounds(0, 0, dp(31), dp(31)) }
                 }
             }
         }.getOrNull() else null
-        if (customDrawable != null) {
-            tile.text = if (status.isNotEmpty()) "${item.label} · ${status}" else item.label
-            tile.setCompoundDrawables(null, customDrawable, null, null)
-            tile.compoundDrawablePadding = dp(3)
-        } else {
-            tile.setCompoundDrawables(null, null, null, null)
-            tile.text = if (status.isNotEmpty()) "${item.icon}\n${item.label} · ${status}" else "${item.icon}\n${item.label}"
-        }
-        tile.contentDescription = "${item.label}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
-        val accent = dashboardAccentColor()
+        tile.text = if (customDrawable != null) "" else item.icon
+        tile.setCompoundDrawables(null, customDrawable, null, null)
+        tile.contentDescription = "${item.label}${if (status.isNotEmpty()) ", aktif" else ""}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
         tile.background = rounded(
-            if (status.isNotEmpty()) 0xFF153B2C.toInt() else 0xFF191C24.toInt(),
-            dp(18).toFloat(),
-            if (status.isNotEmpty()) 0xFF39A96B.toInt() else accent
+            if (status.isNotEmpty()) 0x6640A879 else 0x553A3E49,
+            dp(24).toFloat(),
+            if (status.isNotEmpty()) 0x8867D99A.toInt() else 0x335E6574
         )
     }
 
@@ -921,7 +926,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun refreshDashboardTheme() {
-        glanceDashboard?.background = rounded(Color.BLACK, dp(24).toFloat(), dashboardAccentColor())
+        glanceDashboard?.background = DashboardGlassDrawable(dp(32).toFloat())
         val page = glanceDashboard ?: return
         val row = page.getChildAt(page.childCount - 1) as? LinearLayout ?: return
         for (index in 0 until minOf(4, row.childCount)) {
@@ -2033,3 +2038,33 @@ private class DownloadProgressView(context: android.content.Context) : View(cont
     }
 }
 
+
+
+/** Translucent dashboard surface with restrained purple/blue ambient light. */
+private class DashboardGlassDrawable(private val radius: Float) : android.graphics.drawable.Drawable() {
+    private val base = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f }
+    private val rect = RectF()
+    override fun draw(canvas: Canvas) {
+        rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+        base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(0xE922252C.toInt(), 0xE91A1D27.toInt(), 0xE910121A.toInt()), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, base)
+        val bottom = rect.bottom
+        glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.32f, bottom - rect.height() * 0.04f,
+            rect.width() * 0.62f, intArrayOf(0x775D2A9D, 0x335D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, glow)
+        glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
+            rect.width() * 0.58f, intArrayOf(0x66509EDC, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, glow)
+        stroke.color = 0x445F6878
+        canvas.drawRoundRect(rect, radius, radius, stroke)
+        base.shader = null
+        glow.shader = null
+    }
+    override fun setAlpha(alpha: Int) { base.alpha = alpha; glow.alpha = alpha; stroke.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { base.colorFilter = colorFilter; glow.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}

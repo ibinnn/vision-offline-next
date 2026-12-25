@@ -19,6 +19,8 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@drawable/ic_nexa_launcher"
+        android:roundIcon="@drawable/ic_nexa_launcher"
         android:label="Nexa"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

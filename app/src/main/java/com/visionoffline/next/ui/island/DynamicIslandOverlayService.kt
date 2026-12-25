@@ -356,7 +356,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         heading.addView(notificationCount)
         notificationCountView = notificationCount
         val toggleIsland = {
-            if (!replyMode) setExpanded(!expanded)
+            if (!replyMode) {
+                if (currentEvent != null) openCurrentNotification() else setExpanded(!expanded)
+            }
         }
         heading.isClickable = true
         heading.isFocusable = true
@@ -425,7 +427,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             isClickable = true
             isFocusable = true
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = DashboardGlassDrawable(dp(18).toFloat(), "aurora_glass")
+            setBackgroundColor(Color.TRANSPARENT)
             contentDescription = "Ketuk untuk membuka notifikasi di aplikasi asal"
             isClickable = true
             isFocusable = true
@@ -948,130 +950,188 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun buildDashboardPage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = DashboardGlassDrawable(dp(32).toFloat(), dashboardSurfaceStyle())
+            setPadding(dp(20), dp(17), dp(20), dp(14))
+            background = DashboardGlassDrawable(dp(34).toFloat(), "nexa_glass")
             clipToPadding = false
         }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+        // A single uninterrupted surface: hierarchy comes from spacing and typography,
+        // not a stack of outlined cards.
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val date = TextView(this).apply {
-            setTextColor(0xFFF0F1F7.toInt()); textSize = 15f
-            text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault()))
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
-        }
-        val battery = TextView(this).apply {
-            val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-            text = if (level >= 0 && scale > 0) "▰  ${level * 100 / scale}%" else "Battery"
-            setTextColor(Color.WHITE); textSize = 15f
+            text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd MMM", Locale.getDefault()))
+            setTextColor(0xFFD8D5E8.toInt())
+            textSize = 12f
+            letterSpacing = 0.035f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(dp(7), dp(3), dp(3), dp(3))
+            layoutParams = LinearLayout.LayoutParams(0, dp(28), 1f)
         }
-        top.addView(date); top.addView(battery); page.addView(top)
+        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val batteryLevel = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val batteryScale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val battery = TextView(this).apply {
+            text = if (batteryLevel >= 0 && batteryScale > 0) "▰  ${batteryLevel * 100 / batteryScale}%" else "BATTERY"
+            setTextColor(0xFFE8E5F4.toInt())
+            textSize = 11f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = rounded(0x332C3150, dp(18).toFloat(), 0x226F77A8)
+        }
+        top.addView(date)
+        top.addView(battery)
+        page.addView(top)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(5))
+        }
+        val heroInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, dp(116), 1f)
+        }
+        val greeting = TextView(this).apply {
+            text = "YOUR SPACE, YOUR MOMENT"
+            setTextColor(0xFFB8A9E7.toInt())
+            textSize = 9f
+            letterSpacing = 0.14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
         val clock = TextView(this).apply {
             text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
-            setTextColor(Color.WHITE); textSize = 56f
+            setTextColor(Color.WHITE)
+            textSize = 53f
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setPadding(0, dp(3), 0, 0)
+            includeFontPadding = false
+            setPadding(0, dp(1), 0, 0)
         }
-        page.addView(clock)
         val memory = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
         val ram = TextView(this).apply {
-            text = "▦  " + String.format(Locale.getDefault(), "%.1f GB free", memInfo.availMem / (1024.0 * 1024 * 1024))
-            setTextColor(0xFFB9BBC6.toInt()); textSize = 14f
+            text = "▦  " + String.format(Locale.getDefault(), "%.1f GB RAM tersedia", memInfo.availMem / (1024.0 * 1024 * 1024))
+            setTextColor(0xFFBFC0D0.toInt())
+            textSize = 11f
         }
-        val ramLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        ramLp.topMargin = dp(-5); page.addView(ram, ramLp)
+        heroInfo.addView(greeting)
+        heroInfo.addView(clock)
+        heroInfo.addView(ram)
+        hero.addView(heroInfo)
 
-        val weatherCard = LinearLayout(this).apply {
+        val mascotColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(116))
+        }
+        val mascot = TextView(this).apply {
+            text = "🐈‍⬛"
+            textSize = 54f
+            gravity = Gravity.CENTER
+            setShadowLayer(dp(18).toFloat(), 0f, 0f, 0x887E65D8.toInt())
+            contentDescription = "Maskot Nexa"
+            layoutParams = LinearLayout.LayoutParams(dp(94), dp(82))
+        }
+        ValueAnimator.ofFloat(-3f, 3f).apply {
+            duration = 2100L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { mascot.translationY = it.animatedValue as Float }
+            start()
+        }
+        val mascotCaption = TextView(this).apply {
+            text = "NEXA COMPANION  ✦"
+            textSize = 8f
+            letterSpacing = 0.08f
+            setTextColor(0xFFC8B8F3.toInt())
+            gravity = Gravity.CENTER
+        }
+        mascotColumn.addView(mascot)
+        mascotColumn.addView(mascotCaption)
+        hero.addView(mascotColumn)
+        page.addView(hero)
+
+        val eventRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(9), dp(14), dp(9))
-            background = DashboardGlassDrawable(dp(20).toFloat(), "aurora_glass")
+            setPadding(dp(2), dp(11), dp(2), dp(11))
             isClickable = true
             isFocusable = true
-            contentDescription = "Cuaca sekitar. Ketuk untuk memperbarui."
-            setOnClickListener { refreshWeather() }
-        }
-        val weatherIcon = TextView(this).apply {
-            text = "☁"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFB9D8F2.toInt())
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(42)).apply { rightMargin = dp(12) }
-        }
-        val weatherInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val weatherHeading = TextView(this).apply {
-            text = "WEATHER  ·  OPEN-METEO"
-            textSize = 9.5f
-            letterSpacing = 0.08f
-            setTextColor(0xFFB9C3D6.toInt())
-        }
-        val weatherValue = TextView(this).apply {
-            text = "Ketuk untuk memuat cuaca"
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.WHITE)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        weatherText = weatherValue
-        val weatherDetails = TextView(this).apply {
-            text = "Lokasi perkiraan · tidak disimpan"
-            textSize = 10.5f
-            setTextColor(0xFFB9BBC5.toInt())
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        weatherStatus = weatherDetails
-        weatherInfo.addView(weatherHeading)
-        weatherInfo.addView(weatherValue)
-        weatherInfo.addView(weatherDetails)
-        weatherCard.addView(weatherIcon)
-        weatherCard.addView(weatherInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val weatherLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64))
-        weatherLp.topMargin = dp(10)
-        page.addView(weatherCard, weatherLp)
-
-        val eventCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), dp(11), dp(14), dp(11))
-            background = DashboardGlassDrawable(dp(23).toFloat(), "aurora_glass")
-            isClickable = true
             setOnClickListener { openAppForCalendarPermission() }
         }
         val calendarIcon = TextView(this).apply {
-            text = "▦"; gravity = Gravity.CENTER; textSize = 24f
-            setTextColor(0xFFE4E6ED.toInt())
-            background = rounded(0x553E424D, dp(40).toFloat(), 0x22FFFFFF.toInt())
-            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(14) }
+            text = "▦"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFD6C8FF.toInt())
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) }
+        }
+        val eventInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val eventLabel = TextView(this).apply {
+            text = "UP NEXT"
+            textSize = 9f
+            letterSpacing = 0.13f
+            setTextColor(0xFFB9A9E7.toInt())
         }
         val event = TextView(this).apply {
             val allowed = ContextCompat.checkSelfPermission(this@DynamicIslandOverlayService, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-            text = if (!allowed) "Izinkan akses kalender" else nextCalendarEvent() ?: "No upcoming events"
-            setTextColor(0xFFE4E6ED.toInt()); textSize = 16f
-            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            text = if (!allowed) "Hubungkan kalender" else nextCalendarEvent() ?: "Belum ada agenda"
+            setTextColor(0xFFF0EDF8.toInt())
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        eventCard.addView(calendarIcon)
-        eventCard.addView(event, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(78))
-        eventLp.topMargin = dp(18); page.addView(eventCard, eventLp)
+        eventInfo.addView(eventLabel)
+        eventInfo.addView(event)
+        val eventArrow = TextView(this).apply {
+            text = "›"
+            textSize = 25f
+            setTextColor(0xFF9E91C8.toInt())
+        }
+        eventRow.addView(calendarIcon)
+        eventRow.addView(eventInfo)
+        eventRow.addView(eventArrow)
+        val eventLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64))
+        eventLp.topMargin = dp(3)
+        page.addView(eventRow, eventLp)
 
-        val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val shortcutHeading = TextView(this).apply {
+            text = "QUICK ACCESS"
+            textSize = 9f
+            letterSpacing = 0.14f
+            setTextColor(0xFFB9A9E7.toInt())
+            setPadding(dp(2), dp(7), 0, dp(8))
+        }
+        page.addView(shortcutHeading)
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         repeat(4) { index ->
             val tile = createDashboardTile(index)
-            val tileLp = LinearLayout.LayoutParams(0, dp(78), 1f)
+            val tileLp = LinearLayout.LayoutParams(0, dp(72), 1f)
             if (index > 0) tileLp.leftMargin = dp(9)
             shortcuts.addView(tile, tileLp)
         }
-        val shortcutLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        shortcutLp.topMargin = dp(12); page.addView(shortcuts, shortcutLp)
+        page.addView(shortcuts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72)))
+
+        val footer = TextView(this).apply {
+            text = "●   ○   ○"
+            textSize = 9f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.25f
+            setTextColor(0xFFBBAAEF.toInt())
+            setPadding(0, dp(9), 0, 0)
+            setOnClickListener { showGlancePage((glancePage + 1) % 3) }
+        }
+        page.addView(footer)
         return page
     }
 
@@ -2627,9 +2687,10 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     override fun draw(canvas: Canvas) {
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
         val surfaceColors = when (style) {
-            "smoke_glass" -> intArrayOf(0xF03A3D46.toInt(), 0xE9232731.toInt(), 0xF00B0D13.toInt())
-            "crystal_glass" -> intArrayOf(0xDDEAF6FF.toInt(), 0xC34B6078.toInt(), 0xF0101B2A.toInt())
-            else -> intArrayOf(0xF02D244B.toInt(), 0xE91B263D.toInt(), 0xF00C101D.toInt())
+            "smoke_glass" -> intArrayOf(0xD83A3D46.toInt(), 0xCC232731.toInt(), 0xE00B0D13.toInt())
+            "crystal_glass" -> intArrayOf(0xDDEAF6FF.toInt(), 0xC34B6078.toInt(), 0xE0101B2A.toInt())
+            "nexa_glass" -> intArrayOf(0xD92A2345.toInt(), 0xD0182038.toInt(), 0xE00A0D19.toInt())
+            else -> intArrayOf(0xD92D244B.toInt(), 0xD01B263D.toInt(), 0xE00C101D.toInt())
         }
         base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
             surfaceColors, null, Shader.TileMode.CLAMP)
@@ -2643,7 +2704,7 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
         glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
             rect.width() * 0.58f, intArrayOf(blue, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, glow)
-        stroke.color = 0x445F6878
+        stroke.color = if (style == "nexa_glass") 0x226F72A5 else 0x335F6878
         canvas.drawRoundRect(rect, radius, radius, stroke)
         base.shader = null
         glow.shader = null

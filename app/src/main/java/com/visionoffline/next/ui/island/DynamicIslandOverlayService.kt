@@ -986,7 +986,19 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = rounded(0x332C3150, dp(18).toFloat(), 0x226F77A8)
         }
+        val activeStatus = TextView(this).apply {
+            text = "● ACTIVE"
+            setTextColor(0xFFD5C9FF.toInt())
+            textSize = 9f
+            letterSpacing = 0.045f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = rounded(0x332C3150, dp(16).toFloat(), 0x226F77A8)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { rightMargin = dp(6) }
+        }
         top.addView(date)
+        top.addView(activeStatus)
         top.addView(battery)
         page.addView(top)
 

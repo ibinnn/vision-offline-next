@@ -2226,7 +2226,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val fillInIntent = Intent()
         RemoteInput.addResultsToIntent(inputs, fillInIntent, results)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            RemoteInput.setResultsSource(fillInIntent, 0)
+            RemoteInput.setResultsSource(fillInIntent, RemoteInput.SOURCE_FREE_FORM_INPUT)
         }
 
         runCatching {

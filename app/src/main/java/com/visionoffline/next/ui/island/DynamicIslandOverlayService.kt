@@ -778,7 +778,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun refreshWeather() {
         if (weatherRequestActive) return
-        if (!hasApproximateLocationPermission()) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             weatherText?.text = "Izinkan lokasi perkiraan"
             weatherStatus?.text = "Buka pengaturan Nexa untuk memberi izin"
             Toast.makeText(this, "Izinkan lokasi perkiraan di pengaturan aplikasi", Toast.LENGTH_SHORT).show()

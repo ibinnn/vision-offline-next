@@ -2071,8 +2071,6 @@ class DynamicIslandOverlayService : AccessibilityService() {
             details.scaleX = 0.96f
         }
 
-        val startWidth = params.width
-        val startHeight = params.height
         val startHeaderWidth = (heading.layoutParams as FrameLayout.LayoutParams).width
         val motionLp = motionView?.layoutParams as? FrameLayout.LayoutParams
         val startMotionWidth = motionLp?.width ?: startHeaderWidth

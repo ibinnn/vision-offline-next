@@ -9,6 +9,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
@@ -511,6 +514,13 @@ private fun VisionOfflineApp(
     onStopOverlay: () -> Unit
 ) {
     val accent = Color(themeAccent(themeId))
+    val context = LocalContext.current
+    var hasWeatherLocationPermission by remember {
+        mutableStateOf(context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+    val requestWeatherLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasWeatherLocationPermission = granted
+    }
     MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = accent, secondary = accent, tertiary = accent)) {
         if (showAccessibilityGuide) AlertDialog(
             onDismissRequest = onDismissAccessibilityGuide,
@@ -535,6 +545,40 @@ private fun VisionOfflineApp(
                 SettingsGroup("Tema", "Pilih tema global atau atur setiap bagian secara terpisah") {
                     ThemeSettings(selected = themeId, glow = themeGlow, gradient = themeGradient, onThemeChange = onThemeChange, onGlowChange = onThemeGlowChange, onGradientChange = onThemeGradientChange)
                     IndependentThemeSettings()
+                }
+
+                SettingsGroup("Cuaca Nexa", "Kartu cuaca opsional pada dashboard") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Cuaca langsung", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (hasWeatherLocationPermission)
+                                    "Izin lokasi perkiraan aktif. Kartu cuaca mengambil kondisi saat ini saat dashboard dibuka atau diketuk."
+                                else
+                                    "Cuaca membutuhkan izin lokasi perkiraan. Izin ini opsional dan dapat dicabut kapan saja."
+                            )
+                            Text(
+                                "Koordinat dibulatkan sebelum dikirim langsung ke Open-Meteo. Tidak ada server perantara buatan aplikasi dan koordinat tidak disimpan di perangkat.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = {
+                                    if (hasWeatherLocationPermission) {
+                                        runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                                    } else {
+                                        requestWeatherLocation.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (hasWeatherLocationPermission) "Pengaturan lokasi" else "Izinkan lokasi perkiraan")
+                            }
+                        }
+                    }
                 }
 
                 SettingsGroup("Nexa", "Atur empat pintasan dashboard") {

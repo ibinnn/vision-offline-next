@@ -291,6 +291,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val appIcon = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Buka aplikasi dari notifikasi"
+            setOnClickListener { openCurrentNotification() }
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(8) }
         }
         // Keep the idle island visually clean; notification titles appear here when needed.
@@ -298,6 +302,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val notificationIcon = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Buka aplikasi media"
+            setOnClickListener {
+                val mediaPackage = mediaController?.packageName
+                if (!mediaPackage.isNullOrBlank()) openPackage(mediaPackage)
+            }
             layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { leftMargin = dp(4); rightMargin = dp(3) }
         }
         val notificationCount = TextView(this).apply {
@@ -388,10 +399,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val body = TextView(this).apply {
             setTextColor(0xFFE9EDF4.toInt())
             textSize = 13f
-            maxLines = 3
+            maxLines = 4
             ellipsize = android.text.TextUtils.TruncateAt.END
             isClickable = true
             isFocusable = true
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(0x332A303B, dp(14).toFloat(), 0x334B5666)
+            contentDescription = "Ketuk untuk membuka notifikasi di aplikasi asal"
             setOnClickListener { openCurrentNotification() }
         }
 
@@ -1308,15 +1322,28 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun openCurrentNotification() {
         val event = currentEvent ?: return
-        val opened = NotificationActionStore.openContent(event.key)
+        // Prefer the exact destination supplied by the notification (e.g. a Gmail thread).
+        // If an app omits contentIntent, fall back to its launcher activity.
+        val opened = NotificationActionStore.openContent(event.key) || openPackage(event.packageName)
         if (!opened) {
-            Toast.makeText(this, "Aplikasi tidak menyediakan pintasan untuk notifikasi ini", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Aplikasi tidak menyediakan tujuan untuk notifikasi ini", Toast.LENGTH_SHORT).show()
         } else {
             mainHandler.removeCallbacks(notificationCollapse)
             mainHandler.postDelayed({
                 if (expanded && !replyMode) setExpanded(false)
             }, 180L)
         }
+    }
+
+    private fun openPackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val launchIntent = runCatching { packageManager.getLaunchIntentForPackage(packageName) }.getOrNull()
+            ?: return false
+        return runCatching {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launchIntent)
+            true
+        }.getOrDefault(false)
     }
 
 

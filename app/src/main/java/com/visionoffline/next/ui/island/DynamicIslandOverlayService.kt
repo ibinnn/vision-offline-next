@@ -720,7 +720,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = DashboardGlassDrawable(dp(32).toFloat())
+            background = DashboardGlassDrawable(dp(32).toFloat(), dashboardSurfaceStyle())
             clipToPadding = false
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

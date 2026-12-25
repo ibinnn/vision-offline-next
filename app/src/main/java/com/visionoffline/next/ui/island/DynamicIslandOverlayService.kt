@@ -1319,7 +1319,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     refreshDashboardTiles()
                 }
             }
-            "wifi" -> openSystemPanel(Settings.Panel.ACTION_WIFI)
+            "wifi" -> openSystemPanel(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS)
             "bluetooth" -> openSystemPanel(Settings.ACTION_BLUETOOTH_SETTINGS)
             "calendar" -> showGlancePage(1)
             "display" -> openSystemPanel(Settings.ACTION_DISPLAY_SETTINGS)
@@ -1919,9 +1919,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         )
         val socialPackages = listOf("instagram", "facebook", "tiktok", "musically", "twitter", "x.android", "snapchat")
         val socialOrCommunicationCategory = event.category in setOf(
-            Notification.CATEGORY_MESSAGE, Notification.CATEGORY_CALL,
-            Notification.CATEGORY_MISSED_CALL, Notification.CATEGORY_SOCIAL
-        )
+            Notification.CATEGORY_MESSAGE, Notification.CATEGORY_CALL, Notification.CATEGORY_SOCIAL
+        ) || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            event.category == Notification.CATEGORY_MISSED_CALL)
         return if (socialOrCommunicationCategory ||
             communicationPackages.any { pkg.contains(it) } ||
             socialPackages.any { pkg.contains(it) }) 0 else 1

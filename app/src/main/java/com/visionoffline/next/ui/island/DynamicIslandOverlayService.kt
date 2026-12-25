@@ -1989,7 +1989,7 @@ private class IslandMotionView(context: android.content.Context) : View(context)
             "silk" -> {
                 val sweepX = -width * 0.55f + width * 2.1f * phase
                 fillPaint.shader = LinearGradient(sweepX, 0f, sweepX + width * 0.55f, height.toFloat(),
-                    intArrayOf(0x00FFFFFF, 0x88FFFFFF, accent, 0x00FFFFFF),
+                    intArrayOf(0x00FFFFFF.toInt(), 0x88FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()),
                     floatArrayOf(0f, 0.38f, 0.58f, 1f), Shader.TileMode.CLAMP)
                 fillPaint.alpha = 190
                 canvas.drawRoundRect(pillRect, radius, radius, fillPaint)
@@ -2049,7 +2049,7 @@ private class IslandMotionView(context: android.content.Context) : View(context)
                     val x = progress * (width + 45f * density) - 22f * density
                     val y = height * (0.18f + (i % 5) * 0.16f)
                     fillPaint.shader = LinearGradient(x - 24f * density, y, x + 18f * density, y,
-                        intArrayOf(0x00FFFFFF, Color.WHITE, accent), Shader.TileMode.CLAMP)
+                        intArrayOf(0x00FFFFFF.toInt(), Color.WHITE, accent), null, Shader.TileMode.CLAMP)
                     fillPaint.alpha = 225
                     canvas.drawRoundRect(x - 23f * density, y, x + 17f * density, y + 1.8f * density,
                         2f * density, 2f * density, fillPaint)
@@ -2059,7 +2059,7 @@ private class IslandMotionView(context: android.content.Context) : View(context)
             else -> {
                 val sweepX = -width * 0.55f + width * 2.1f * phase
                 fillPaint.shader = LinearGradient(sweepX, 0f, sweepX + width * 0.48f, height.toFloat(),
-                    intArrayOf(0x00FFFFFF, 0x66FFFFFF, accent, 0x00FFFFFF), Shader.TileMode.CLAMP)
+                    intArrayOf(0x00FFFFFF.toInt(), 0x66FFFFFF.toInt(), accent, 0x00FFFFFF.toInt()), null, Shader.TileMode.CLAMP)
                 fillPaint.alpha = 175
                 canvas.drawRoundRect(pillRect, radius, radius, fillPaint)
                 fillPaint.shader = null

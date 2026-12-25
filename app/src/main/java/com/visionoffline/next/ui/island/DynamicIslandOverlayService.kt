@@ -2100,7 +2100,7 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
             else -> intArrayOf(0xE922252C.toInt(), 0xE91A1D27.toInt(), 0xE910121A.toInt())
         }
         base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            surfaceColors, Shader.TileMode.CLAMP)
+            surfaceColors, null, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, base)
         val bottom = rect.bottom
         val purple = if (style == "smoke_glass") 0x553B3D68 else 0x775D2A9D

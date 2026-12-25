@@ -594,7 +594,7 @@ private fun VisionOfflineApp(
                             Text("Akses notifikasi", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (hasNotificationAccess) {
-                                    "Izin aktif. Vision Offline dapat menerima notifikasi yang diizinkan."
+                                    "Izin aktif. Nexa dapat menerima notifikasi yang diizinkan."
                                 } else {
                                     "Izin belum aktif. Aktifkan akses notifikasi agar Dynamic Island dapat menerima notifikasi."
                                 }
@@ -622,7 +622,7 @@ private fun VisionOfflineApp(
                             ) {
                                 Text("Tampilkan notifikasi", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Matikan untuk menghentikan notifikasi masuk ke tampilan Vision Offline."
+                                    "Matikan untuk menghentikan notifikasi masuk ke tampilan Nexa."
                                 )
                             }
                             Switch(

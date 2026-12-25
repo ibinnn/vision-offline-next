@@ -312,7 +312,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             isClickable = true
             isFocusable = true
             contentDescription = "Buka aplikasi dari notifikasi"
-            setOnClickListener { openCurrentNotification() }
+            setOnClickListener { setExpanded(!expanded) }
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(8) }
         }
         // Keep the idle island visually clean; notification titles appear here when needed.
@@ -356,9 +356,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         heading.addView(notificationCount)
         notificationCountView = notificationCount
         val toggleIsland = {
-            if (!replyMode) {
-                if (currentEvent != null) openCurrentNotification() else setExpanded(!expanded)
-            }
+            if (!replyMode) setExpanded(!expanded)
         }
         heading.isClickable = true
         heading.isFocusable = true
@@ -413,9 +411,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = DashboardGlassDrawable(dp(30).toFloat(), "nexa_glass")
             elevation = dp(10).toFloat()
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { if (currentEvent != null) openCurrentNotification() }
+            // Keep the glass surface passive: only the notification body or
+            // app icon opens the source app, while empty panel space stays inert.
+            isClickable = false
+            isFocusable = false
             visibility = View.GONE
         }
 

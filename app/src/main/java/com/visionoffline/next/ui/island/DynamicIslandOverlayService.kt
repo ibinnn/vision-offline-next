@@ -1187,8 +1187,20 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 }
             }
         }.getOrNull() else null
-        tile.text = if (customDrawable != null) item.label else "${item.icon}\n${item.label}"
-        tile.setCompoundDrawables(null, customDrawable, null, null)
+        val tileLabel = if (status.isNotEmpty()) "${item.label}\nAktif" else item.label
+        if (customDrawable != null) {
+            tile.text = tileLabel
+            tile.setCompoundDrawables(null, customDrawable, null, null)
+        } else {
+            val tileText = "${item.icon}\n$tileLabel"
+            val styled = android.text.SpannableString(tileText)
+            styled.setSpan(android.text.style.RelativeSizeSpan(1.75f), 0, item.icon.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styled.setSpan(android.text.style.RelativeSizeSpan(0.76f), item.icon.length + 1, tileText.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            tile.text = styled
+            tile.setCompoundDrawables(null, null, null, null)
+        }
         tile.contentDescription = "${item.label}${if (status.isNotEmpty()) ", aktif" else ""}. Ketuk untuk membuka atau mengaktifkan. Tekan lama untuk mengubah widget."
         tile.background = DashboardShortcutDrawable(dp(22).toFloat(), status.isNotEmpty())
     }

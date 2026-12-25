@@ -2884,16 +2884,25 @@ private class DashboardShortcutDrawable(
         strokeWidth = 1f
     }
     private val rect = RectF()
-    override fun draw(canvas: Canvas) {
+    private var surfaceShader: LinearGradient? = null
+    private var highlightShader: android.graphics.RadialGradient? = null
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        super.onBoundsChange(bounds)
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
         val colors = if (active) intArrayOf(0x665D4A91, 0x553D4777, 0x66304467)
             else intArrayOf(0x554C456F, 0x44343D62, 0x55304460)
-        fill.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, radius, radius, fill)
-        fill.shader = android.graphics.RadialGradient(
+        surfaceShader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP)
+        highlightShader = android.graphics.RadialGradient(
             rect.centerX(), rect.top, rect.width() * 0.8f,
             intArrayOf(0x22FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP
         )
+    }
+
+    override fun draw(canvas: Canvas) {
+        fill.shader = surfaceShader
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        fill.shader = highlightShader
         canvas.drawRoundRect(rect, radius, radius, fill)
         edge.color = if (active) 0x668D8AE0 else 0x336E79A9
         canvas.drawRoundRect(rect, radius, radius, edge)
@@ -2910,7 +2919,13 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f }
     private val rect = RectF()
-    override fun draw(canvas: Canvas) {
+    private var baseShader: LinearGradient? = null
+    private var purpleGlowShader: android.graphics.RadialGradient? = null
+    private var blueGlowShader: android.graphics.RadialGradient? = null
+    private var reflectionShader: LinearGradient? = null
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        super.onBoundsChange(bounds)
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
         val surfaceColors = when (style) {
             "smoke_glass" -> intArrayOf(0xC83A3D46.toInt(), 0xB8232731.toInt(), 0xD00B0D13.toInt())
@@ -2918,25 +2933,28 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
             "nexa_glass" -> intArrayOf(0xB92A2345.toInt(), 0xA8182038.toInt(), 0xC80A0D19.toInt())
             else -> intArrayOf(0xC92D244B.toInt(), 0xB01B263D.toInt(), 0xD00C101D.toInt())
         }
-        base.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+        baseShader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
             surfaceColors, null, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, radius, radius, base)
         val bottom = rect.bottom
         val purple = when (style) { "smoke_glass" -> 0x554C5365; "crystal_glass" -> 0x5577C7F2; else -> 0xAA873BDB.toInt() }
         val blue = when (style) { "smoke_glass" -> 0x555B687A; "crystal_glass" -> 0xAA8BDFFF.toInt(); else -> 0xAA329FEA.toInt() }
-        glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.32f, bottom - rect.height() * 0.04f,
+        purpleGlowShader = android.graphics.RadialGradient(rect.left + rect.width() * 0.32f, bottom - rect.height() * 0.04f,
             rect.width() * 0.62f, intArrayOf(purple, 0x335D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, radius, radius, glow)
-        glow.shader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
+        blueGlowShader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
             rect.width() * 0.58f, intArrayOf(blue, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
+        reflectionShader = LinearGradient(rect.left, rect.top, rect.left, rect.top + rect.height() * 0.42f,
+            intArrayOf(0x22FFFFFF, 0x08FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+    }
+
+    override fun draw(canvas: Canvas) {
+        base.shader = baseShader
+        canvas.drawRoundRect(rect, radius, radius, base)
+        glow.shader = purpleGlowShader
         canvas.drawRoundRect(rect, radius, radius, glow)
-        // A faint top reflection gives the surface a glass edge even when the
-        // device disables platform backdrop blur.
-        val reflection = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(rect.left, rect.top, rect.left, rect.top + rect.height() * 0.42f,
-                intArrayOf(0x22FFFFFF, 0x08FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
-        }
-        canvas.drawRoundRect(rect, radius, radius, reflection)
+        glow.shader = blueGlowShader
+        canvas.drawRoundRect(rect, radius, radius, glow)
+        base.shader = reflectionShader
+        canvas.drawRoundRect(rect, radius, radius, base)
         stroke.color = if (style == "nexa_glass") 0x337F82B8 else 0x335F6878
         canvas.drawRoundRect(rect, radius, radius, stroke)
         base.shader = null

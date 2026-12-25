@@ -1119,16 +1119,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         }
         page.addView(shortcuts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72)))
 
-        val footer = TextView(this).apply {
-            text = "●   ○   ○"
-            textSize = 9f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.25f
-            setTextColor(0xFFBBAAEF.toInt())
-            setPadding(0, dp(9), 0, 0)
-            setOnClickListener { showGlancePage((glancePage + 1) % 3) }
-        }
-        page.addView(footer)
+        // The shared page indicator is rendered once below the swipeable page container.
         return page
     }
 

@@ -1275,7 +1275,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun refreshDashboardTheme() {
         glanceDashboard?.background = DashboardGlassDrawable(dp(32).toFloat(), dashboardSurfaceStyle())
         val page = glanceDashboard ?: return
-        val row = page.getChildAt(page.childCount - 1) as? LinearLayout ?: return
+        // Dashboard child order: top, hero, agenda, section label, shortcuts, footer.
+        // The shortcut row is index 4 (not the last child, which is the page indicator).
+        val row = page.getChildAt(4) as? LinearLayout ?: return
         for (index in 0 until minOf(4, row.childCount)) {
             (row.getChildAt(index) as? TextView)?.let { bindDashboardTile(it, index) }
         }

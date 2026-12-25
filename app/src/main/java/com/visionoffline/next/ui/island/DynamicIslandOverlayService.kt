@@ -1990,11 +1990,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
             state == PlaybackState.STATE_BUFFERING
     }
 
-    private fun expandedContentHeightDp(): Int = when {
-        replyMode -> REPLY_EXPANDED_HEIGHT_DP
-        isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
-        currentEvent != null -> INFO_EXPANDED_HEIGHT_DP
-        else -> GLANCE_EXPANDED_HEIGHT_DP
+    private fun expandedContentHeightDp(): Int {
+        val requested = when {
+            replyMode -> REPLY_EXPANDED_HEIGHT_DP
+            isMediaSessionActive() -> MEDIA_EXPANDED_HEIGHT_DP
+            currentEvent != null -> INFO_EXPANDED_HEIGHT_DP
+            else -> GLANCE_EXPANDED_HEIGHT_DP
+        }
+        // Keep the overlay well inside the usable display area on compact phones,
+        // landscape layouts and devices with large system insets.
+        val displayHeightDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt()
+        val safeMaximum = (displayHeightDp - 96).coerceAtLeast(220)
+        return requested.coerceAtMost(safeMaximum)
     }
 
     private fun updateNotificationCount() {
@@ -2320,8 +2327,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private fun islandCollapsedHeightDp(): Int =
         getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("collapsed_height", HEADER_HEIGHT_DP).coerceIn(30, 60)
 
-    private fun islandExpandedWidthDp(): Int =
-        getSharedPreferences("vision_island_size", MODE_PRIVATE).getInt("expanded_width", MAX_WIDTH_DP).coerceIn(240, 390)
+    private fun islandExpandedWidthDp(): Int {
+        val displayWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val safeMaximum = (displayWidthDp - 24).coerceAtLeast(200)
+        val requested = getSharedPreferences("vision_island_size", MODE_PRIVATE)
+            .getInt("expanded_width", MAX_WIDTH_DP)
+        return requested.coerceIn(200, minOf(390, safeMaximum))
+    }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()

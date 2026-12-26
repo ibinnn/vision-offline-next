@@ -1,5 +1,6 @@
 package com.visionoffline.next
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ResolveInfo
@@ -7,35 +8,23 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.visionoffline.next.dashboard.CalendarHelper
+import com.visionoffline.next.dashboard.QuickTileHelper
 import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
-import com.visionoffline.next.ui.island.DynamicIslandHost
+import com.visionoffline.next.theme.NexaPreferences
+import com.visionoffline.next.theme.NexaThemes
+import com.visionoffline.next.ui.app.LauncherAppItem
+import com.visionoffline.next.ui.app.NexaMainScreen
 import com.visionoffline.next.ui.island.DynamicIslandOverlayService
 
 class MainActivity : ComponentActivity() {
@@ -43,57 +32,110 @@ class MainActivity : ComponentActivity() {
     private var notificationsEnabled by mutableStateOf(true)
     private var canDrawOverlays by mutableStateOf(false)
     private var overlayRequested by mutableStateOf(false)
-    private var launcherApps by mutableStateOf(emptyList<LauncherApp>())
+    private var hasDndAccess by mutableStateOf(false)
+    private var hasCalendarPermission by mutableStateOf(false)
+    private var themeId by mutableStateOf(NexaThemes.AuroraBlue.id)
+    private var animationsEnabled by mutableStateOf(true)
+    private var showIdleIcon by mutableStateOf(true)
+    private var launcherApps by mutableStateOf(emptyList<LauncherAppItem>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
 
+    private val calendarPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            hasCalendarPermission = granted
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         refreshSettingsState()
         setContent {
-            VisionOfflineApp(
-                hasNotificationAccess = hasNotificationAccess,
-                notificationsEnabled = notificationsEnabled,
-                canDrawOverlays = canDrawOverlays,
-                overlayRequested = overlayRequested,
-                launcherApps = launcherApps,
-                blockedPackages = blockedPackages,
-                onPackageBlockedChange = { app, blocked ->
-                    NotificationPreferences.setPackageBlocked(this, app.packageName, blocked)
-                    blockedPackages = if (blocked) blockedPackages + app.packageName
-                    else blockedPackages - app.packageName
-                },
-                onOpenNotificationSettings = {
-                    runCatching {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }
-                },
-                onNotificationsEnabledChange = { enabled ->
-                    NotificationPreferences.setEnabled(this, enabled)
-                    notificationsEnabled = enabled
-                },
-                onOpenOverlaySettings = {
-                    runCatching {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                        )
-                    }
-                },
-                onStartOverlay = {
-                    if (Settings.canDrawOverlays(this)) {
+            val activeTheme = NexaThemes.byId(themeId)
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = activeTheme.accentStart,
+                    secondary = activeTheme.accentEnd,
+                    background = activeTheme.backgroundBottom,
+                    surface = activeTheme.glassSurface
+                )
+            ) {
+                NexaMainScreen(
+                    theme = activeTheme,
+                    hasNotificationAccess = hasNotificationAccess,
+                    notificationsEnabled = notificationsEnabled,
+                    canDrawOverlays = canDrawOverlays,
+                    overlayRequested = overlayRequested,
+                    hasDndAccess = hasDndAccess,
+                    hasCalendarPermission = hasCalendarPermission,
+                    animationsEnabled = animationsEnabled,
+                    showIdleIcon = showIdleIcon,
+                    launcherApps = launcherApps,
+                    blockedPackages = blockedPackages,
+                    onSelectTheme = { id ->
+                        NexaPreferences.setThemeId(this, id)
+                        themeId = id
+                    },
+                    onAnimationsChange = { enabled ->
+                        NexaPreferences.setAnimationsEnabled(this, enabled)
+                        animationsEnabled = enabled
+                    },
+                    onShowIdleIconChange = { show ->
+                        NexaPreferences.setShowIdleIcon(this, show)
+                        showIdleIcon = show
+                    },
+                    onPackageBlockedChange = { app, blocked ->
+                        NotificationPreferences.setPackageBlocked(this, app.packageName, blocked)
+                        blockedPackages = if (blocked) blockedPackages + app.packageName
+                        else blockedPackages - app.packageName
+                    },
+                    onOpenNotificationSettings = {
                         runCatching {
-                            startService(Intent(this, DynamicIslandOverlayService::class.java))
-                            overlayRequested = true
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         }
+                    },
+                    onNotificationsEnabledChange = { enabled ->
+                        NotificationPreferences.setEnabled(this, enabled)
+                        notificationsEnabled = enabled
+                    },
+                    onOpenOverlaySettings = {
+                        runCatching {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        }
+                    },
+                    onOpenDndSettings = {
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }
+                    },
+                    onRequestCalendarPermission = {
+                        if (!hasCalendarPermission) {
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        }
+                    },
+                    onStartOverlay = {
+                        sendOverlayAction(null)
+                    },
+                    onStopOverlay = {
+                        stopService(Intent(this, DynamicIslandOverlayService::class.java))
+                        NexaPreferences.setOverlayRunning(this, false)
+                        overlayRequested = false
+                    },
+                    onOpenOverlayDashboard = {
+                        sendOverlayAction(DynamicIslandOverlayService.ACTION_OPEN_DASHBOARD)
+                    },
+                    onOpenOverlayStacked = {
+                        sendOverlayAction(DynamicIslandOverlayService.ACTION_OPEN_STACKED)
                     }
-                },
-                onStopOverlay = {
-                    stopService(Intent(this, DynamicIslandOverlayService::class.java))
-                    overlayRequested = false
-                }
-            )
+                )
+            }
         }
     }
 
@@ -102,13 +144,24 @@ class MainActivity : ComponentActivity() {
         refreshSettingsState()
     }
 
-    private fun loadLauncherApps(): List<LauncherApp> {
+    private fun sendOverlayAction(action: String?) {
+        if (!Settings.canDrawOverlays(this)) return
+        val intent = Intent(this, DynamicIslandOverlayService::class.java).apply {
+            if (action != null) this.action = action
+        }
+        runCatching {
+            startService(intent)
+            overlayRequested = true
+        }
+    }
+
+    private fun loadLauncherApps(): List<LauncherAppItem> {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(launcherIntent, 0)
             .mapNotNull { resolveInfo: ResolveInfo ->
                 val packageName = resolveInfo.activityInfo?.packageName ?: return@mapNotNull null
                 if (packageName == this.packageName) return@mapNotNull null
-                LauncherApp(
+                LauncherAppItem(
                     packageName = packageName,
                     label = resolveInfo.loadLabel(packageManager)?.toString()?.takeIf { it.isNotBlank() }
                         ?: packageName
@@ -132,167 +185,13 @@ class MainActivity : ComponentActivity() {
         hasNotificationAccess = enabledListeners.split(':').any { it == expected }
         notificationsEnabled = NotificationPreferences.isEnabled(this)
         canDrawOverlays = Settings.canDrawOverlays(this)
-        blockedPackages = getSharedPreferences("vision_notification_preferences", MODE_PRIVATE)
-            .getStringSet("notif_blocked", emptySet()).orEmpty().toSet()
+        overlayRequested = NexaPreferences.isOverlayRunning(this)
+        hasDndAccess = QuickTileHelper.hasDndAccess(this)
+        hasCalendarPermission = CalendarHelper.hasPermission(this)
+        themeId = NexaPreferences.getThemeId(this)
+        animationsEnabled = NexaPreferences.isAnimationsEnabled(this)
+        showIdleIcon = NexaPreferences.isShowIdleIcon(this)
+        blockedPackages = NotificationPreferences.blockedPackages(this)
         launcherApps = loadLauncherApps()
-    }
-}
-
-private data class LauncherApp(val packageName: String, val label: String)
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@androidx.compose.runtime.Composable
-private fun VisionOfflineApp(
-    hasNotificationAccess: Boolean,
-    notificationsEnabled: Boolean,
-    canDrawOverlays: Boolean,
-    overlayRequested: Boolean,
-    launcherApps: List<LauncherApp>,
-    blockedPackages: Set<String>,
-    onPackageBlockedChange: (LauncherApp, Boolean) -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onNotificationsEnabledChange: (Boolean) -> Unit,
-    onOpenOverlaySettings: () -> Unit,
-    onStartOverlay: () -> Unit,
-    onStopOverlay: () -> Unit
-) {
-    MaterialTheme {
-        Scaffold(
-            topBar = { TopAppBar(title = { Text("Vision Offline") }) }
-        ) { padding ->
-            Surface(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .padding(padding)
-                        .padding(20.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text("Status dan pengaturan", style = MaterialTheme.typography.headlineSmall)
-
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text("Akses notifikasi", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (hasNotificationAccess) {
-                                    "Izin aktif. Vision Offline dapat menerima notifikasi yang diizinkan."
-                                } else {
-                                    "Izin belum aktif. Aktifkan akses notifikasi agar Dynamic Island dapat menerima notifikasi."
-                                }
-                            )
-                            Button(
-                                onClick = onOpenNotificationSettings,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (hasNotificationAccess) "Kelola akses notifikasi" else "Aktifkan akses notifikasi")
-                            }
-                        }
-                    }
-
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("Tampilkan notifikasi", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Matikan untuk menghentikan notifikasi masuk ke tampilan Vision Offline."
-                                )
-                            }
-                            Switch(
-                                checked = notificationsEnabled,
-                                onCheckedChange = onNotificationsEnabledChange
-                            )
-                        }
-                    }
-
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text("Dynamic Island di atas aplikasi lain", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                when {
-                                    !canDrawOverlays -> "Izin tampil di atas aplikasi lain belum aktif."
-                                    overlayRequested -> "Layanan overlay sudah diminta berjalan. Kirim notifikasi untuk menguji tampilannya."
-                                    else -> "Izin overlay aktif. Jalankan pill untuk menampilkan notifikasi di atas aplikasi lain."
-                                }
-                            )
-                            if (!canDrawOverlays) {
-                                Button(
-                                    onClick = onOpenOverlaySettings,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Aktifkan izin overlay") }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = onStartOverlay, modifier = Modifier.weight(1f)) {
-                                        Text("Jalankan")
-                                    }
-                                    Button(onClick = onStopOverlay, modifier = Modifier.weight(1f)) {
-                                        Text("Hentikan")
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text("Filter notifikasi per aplikasi", style = MaterialTheme.typography.titleMedium)
-                            Text("Matikan sakelar aplikasi untuk menyembunyikan notifikasinya. Pengaturan tersimpan hanya di perangkat.")
-                            if (launcherApps.isEmpty()) {
-                                Text("Tidak ditemukan aplikasi peluncur.")
-                            } else {
-                                LazyColumn(modifier = Modifier.height(260.dp)) {
-                                    items(launcherApps, key = { it.packageName }) { app ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                                                Text(
-                                                    app.packageName,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Switch(
-                                                checked = app.packageName !in blockedPackages,
-                                                onCheckedChange = { allowed ->
-                                                    onPackageBlockedChange(app, !allowed)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text("Pratinjau dalam aplikasi", style = MaterialTheme.typography.headlineSmall)
-                    DynamicIslandHost()
-                    Text(
-                        "Dibangun ulang dengan Kotlin tanpa iklan dan tanpa sistem pembayaran.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
     }
 }

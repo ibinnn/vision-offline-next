@@ -1,0 +1,62 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Subtle halo glow -->
+    <path
+        android:fillColor="#3360A5FA"
+        android:pathData="M24,4 A20,20 0 1,1 23.99,4 Z" />
+    <!-- Antenna -->
+    <path
+        android:fillColor="#FFA8C7FF"
+        android:pathData="M23,6 h2 v5 h-2 z" />
+    <path
+        android:fillColor="#FF60C3FF"
+        android:pathData="M24,4.5 A2.2,2.2 0 1,1 23.99,4.5 Z" />
+    <!-- Side ears -->
+    <path
+        android:fillColor="#FF7AA8FF"
+        android:pathData="M7,21 h3 a2,2 0 0,1 2,2 v4 a2,2 0 0,1 -2,2 h-3 a2,2 0 0,1 -2,-2 v-4 a2,2 0 0,1 2,-2 z" />
+    <path
+        android:fillColor="#FF7AA8FF"
+        android:pathData="M38,21 h3 a2,2 0 0,1 2,2 v4 a2,2 0 0,1 -2,2 h-3 a2,2 0 0,1 -2,-2 v-4 a2,2 0 0,1 2,-2 z" />
+    <!-- Robot head shell -->
+    <path
+        android:pathData="M16,11 h16 a7,7 0 0,1 7,7 v12 a8,8 0 0,1 -8,8 h-14 a8,8 0 0,1 -8,-8 v-12 a7,7 0 0,1 7,-7 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="36"
+                android:endY="38"
+                android:startX="12"
+                android:startY="11"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFBFD4FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Visor screen -->
+    <path
+        android:fillColor="#FF0D1633"
+        android:pathData="M17,17 h14 a4.5,4.5 0 0,1 4.5,4.5 v4 a4.5,4.5 0 0,1 -4.5,4.5 h-14 a4.5,4.5 0 0,1 -4.5,-4.5 v-4 a4.5,4.5 0 0,1 4.5,-4.5 z" />
+    <!-- Glowing eyes -->
+    <path
+        android:fillColor="#FF60E0FF"
+        android:pathData="M19,22.2 A2.3,2.6 0 1,1 18.99,22.2 Z" />
+    <path
+        android:fillColor="#FF60E0FF"
+        android:pathData="M29,22.2 A2.3,2.6 0 1,1 28.99,22.2 Z" />
+    <!-- Smile arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M21.5,26.6 Q24,28.5 26.5,26.6"
+        android:strokeColor="#FF8CE9FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+    <!-- Chest ring / shoulder -->
+    <path
+        android:fillColor="#5560A5FA"
+        android:pathData="M14,40 Q24,44 34,40 Q32,45 24,45 Q16,45 14,40 Z" />
+</vector>

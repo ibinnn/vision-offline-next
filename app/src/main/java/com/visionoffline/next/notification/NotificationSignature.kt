@@ -5,7 +5,8 @@ import android.os.Bundle
 
 /**
  * Content fingerprint used to avoid replaying unchanged notification updates.
- * It deliberately excludes package-private or secret data and is never persisted.
+ * Includes progress and chronometer metadata so live download/timer/media
+ * updates are forwarded properly while identical refreshes stay deduplicated.
  */
 internal object NotificationSignature {
     fun of(notification: Notification): String {
@@ -24,14 +25,29 @@ internal object NotificationSignature {
                 nested.get("uri")?.toString() ?: nested.get("dataUri")?.toString()
             }.orEmpty()
 
+        val progress = extras.getInt(Notification.EXTRA_PROGRESS, -1)
+        val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val showChrono = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        val actionTitles = notification.actions
+            ?.joinToString(",") { it.title?.toString().orEmpty() }
+            .orEmpty()
+
         return listOf(
+            notification.category.orEmpty(),
             extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
             extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty(),
             messages?.size?.toString().orEmpty(),
             messageTime.toString(),
             messageText,
-            messageUri
+            messageUri,
+            progress.toString(),
+            progressMax.toString(),
+            indeterminate.toString(),
+            showChrono.toString(),
+            notification.`when`.toString(),
+            actionTitles
         ).joinToString(separator = "|")
     }
 }

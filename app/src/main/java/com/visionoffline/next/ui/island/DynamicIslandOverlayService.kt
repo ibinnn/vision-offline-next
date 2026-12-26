@@ -2912,12 +2912,15 @@ private class DashboardShortcutDrawable(
 private class DashboardGlassDrawable(private val radius: Float, private val style: String) : android.graphics.drawable.Drawable() {
     private val base = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.25f }
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.8f }
     private val rect = RectF()
     private var baseShader: LinearGradient? = null
     private var purpleGlowShader: android.graphics.RadialGradient? = null
     private var blueGlowShader: android.graphics.RadialGradient? = null
     private var reflectionShader: LinearGradient? = null
+    private var rimShader: LinearGradient? = null
+    private var lowerReflectionShader: LinearGradient? = null
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         super.onBoundsChange(bounds)
@@ -2927,25 +2930,34 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
             purpleGlowShader = null
             blueGlowShader = null
             reflectionShader = null
+            rimShader = null
+            lowerReflectionShader = null
             return
         }
         val surfaceColors = when (style) {
-            "smoke_glass" -> intArrayOf(0xC83A3D46.toInt(), 0xB8232731.toInt(), 0xD00B0D13.toInt())
-            "crystal_glass" -> intArrayOf(0xCDEAF6FF.toInt(), 0xB34B6078.toInt(), 0xD0101B2A.toInt())
-            "nexa_glass" -> intArrayOf(0xB92A2345.toInt(), 0xA8182038.toInt(), 0xC80A0D19.toInt())
-            else -> intArrayOf(0xC92D244B.toInt(), 0xB01B263D.toInt(), 0xD00C101D.toInt())
+            "smoke_glass" -> intArrayOf(0xD43A3D46.toInt(), 0xC4232731.toInt(), 0xE00B0D13.toInt())
+            "crystal_glass" -> intArrayOf(0xDDEAF6FF.toInt(), 0xC34B6078.toInt(), 0xE0101B2A.toInt())
+            "nexa_glass" -> intArrayOf(0xCC29223F.toInt(), 0xB8182038.toInt(), 0xD90A0D19.toInt())
+            else -> intArrayOf(0xD02D244B.toInt(), 0xBD1B263D.toInt(), 0xE00C101D.toInt())
         }
         baseShader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            surfaceColors, null, Shader.TileMode.CLAMP)
+            surfaceColors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
         val bottom = rect.bottom
-        val purple = when (style) { "smoke_glass" -> 0x554C5365; "crystal_glass" -> 0x5577C7F2; else -> 0xAA873BDB.toInt() }
-        val blue = when (style) { "smoke_glass" -> 0x555B687A; "crystal_glass" -> 0xAA8BDFFF.toInt(); else -> 0xAA329FEA.toInt() }
-        purpleGlowShader = android.graphics.RadialGradient(rect.left + rect.width() * 0.32f, bottom - rect.height() * 0.04f,
-            rect.width() * 0.62f, intArrayOf(purple, 0x335D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
-        blueGlowShader = android.graphics.RadialGradient(rect.left + rect.width() * 0.79f, bottom - rect.height() * 0.08f,
-            rect.width() * 0.58f, intArrayOf(blue, 0x33509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
-        reflectionShader = LinearGradient(rect.left, rect.top, rect.left, rect.top + rect.height() * 0.42f,
-            intArrayOf(0x22FFFFFF, 0x08FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+        val purple = when (style) { "smoke_glass" -> 0x66535A72; "crystal_glass" -> 0x6677C7F2; else -> 0xBB873BDB.toInt() }
+        val blue = when (style) { "smoke_glass" -> 0x665B687A; "crystal_glass" -> 0xBB8BDFFF.toInt(); else -> 0xBB329FEA.toInt() }
+        purpleGlowShader = android.graphics.RadialGradient(
+            rect.left + rect.width() * 0.29f, bottom - rect.height() * 0.02f,
+            rect.width() * 0.68f, intArrayOf(purple, 0x445D2A9D, 0x003B246F), null, Shader.TileMode.CLAMP)
+        blueGlowShader = android.graphics.RadialGradient(
+            rect.left + rect.width() * 0.82f, bottom - rect.height() * 0.06f,
+            rect.width() * 0.62f, intArrayOf(blue, 0x44509EDC, 0x00305F9A), null, Shader.TileMode.CLAMP)
+        reflectionShader = LinearGradient(rect.left, rect.top, rect.left, rect.top + rect.height() * 0.48f,
+            intArrayOf(0x35FFFFFF, 0x13FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.28f, 1f), Shader.TileMode.CLAMP)
+        lowerReflectionShader = LinearGradient(rect.left, bottom - rect.height() * 0.24f, rect.right, bottom,
+            intArrayOf(0x003F8DFF, 0x187B63D9, 0x003F8DFF), null, Shader.TileMode.CLAMP)
+        rimShader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(0x66D8D8FF, 0x2278A8E8, 0x447D65C9, 0x55D8E8FF),
+            floatArrayOf(0f, 0.34f, 0.72f, 1f), Shader.TileMode.CLAMP)
     }
 
     override fun draw(canvas: Canvas) {
@@ -2955,19 +2967,32 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
         canvas.drawRoundRect(rect, radius, radius, glow)
         glow.shader = blueGlowShader
         canvas.drawRoundRect(rect, radius, radius, glow)
+        base.shader = lowerReflectionShader
+        canvas.drawRoundRect(rect, radius, radius, base)
         base.shader = reflectionShader
         canvas.drawRoundRect(rect, radius, radius, base)
-        stroke.color = if (style == "nexa_glass") 0x337F82B8 else 0x335F6878
+
+        // Fine rim light and a narrow top reflection create a glass edge without
+        // requesting system-wide backdrop blur from WindowManager.
+        stroke.shader = rimShader
+        stroke.strokeWidth = 1.25f
         canvas.drawRoundRect(rect, radius, radius, stroke)
+        sheen.shader = LinearGradient(rect.left + radius, rect.top + 1f,
+            rect.right - radius, rect.top + 1f,
+            intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0x22D7D5FF, 0x00FFFFFF),
+            null, Shader.TileMode.CLAMP)
+        canvas.drawLine(rect.left + radius, rect.top + 1f, rect.right - radius, rect.top + 1f, sheen)
+
         base.shader = null
         glow.shader = null
+        stroke.shader = null
+        sheen.shader = null
     }
-    override fun setAlpha(alpha: Int) { base.alpha = alpha; glow.alpha = alpha; stroke.alpha = alpha; invalidateSelf() }
-    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { base.colorFilter = colorFilter; glow.colorFilter = colorFilter; invalidateSelf() }
+    override fun setAlpha(alpha: Int) { base.alpha = alpha; glow.alpha = alpha; stroke.alpha = alpha; sheen.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { base.colorFilter = colorFilter; glow.colorFilter = colorFilter; stroke.colorFilter = colorFilter; invalidateSelf() }
     @Deprecated("Deprecated in Android")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
-
 
 private class AccessibleIslandHeaderLayout(context: android.content.Context) : LinearLayout(context) {
     override fun performClick(): Boolean {

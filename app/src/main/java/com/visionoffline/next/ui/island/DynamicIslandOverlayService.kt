@@ -468,6 +468,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val reply = Button(this).apply {
             text = "Balas"
             isAllCaps = false
+            styleGlassActionButton(this)
             setOnClickListener { enterReplyMode() }
         }
 
@@ -511,11 +512,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val cancel = Button(this).apply {
             text = "Batal"
             isAllCaps = false
+            styleGlassActionButton(this)
             setOnClickListener { exitReplyMode() }
         }
         val send = Button(this).apply {
             text = "Kirim"
             isAllCaps = false
+            styleGlassActionButton(this, 16)
             setOnClickListener { sendReply() }
         }
 
@@ -1888,6 +1891,16 @@ class DynamicIslandOverlayService : AccessibilityService() {
         renderNotificationActions(event)
     }
 
+    private fun styleGlassActionButton(button: Button, radiusDp: Int = 14) {
+        button.setTextColor(0xFFE9EDF4.toInt())
+        button.background = DashboardGlassDrawable(dp(radiusDp).toFloat(), "nexa_glass")
+        button.backgroundTintList = null
+        button.stateListAnimator = null
+        button.elevation = 0f
+        button.minimumHeight = dp(40)
+        button.setPadding(dp(14), dp(6), dp(14), dp(6))
+    }
+
     private fun renderNotificationActions(event: NotificationEvent?) {
         val container = notificationActionsView ?: return
         container.removeAllViews()
@@ -1903,6 +1916,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     text = label
                     isAllCaps = false
                     textSize = 11f
+                    styleGlassActionButton(this, 13)
                     setOnClickListener {
                         runCatching { action.actionIntent.send() }
                             .onSuccess { mainHandler.postDelayed({ renderEvent() }, 250L) }

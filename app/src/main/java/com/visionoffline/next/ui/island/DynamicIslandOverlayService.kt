@@ -1362,7 +1362,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(5), dp(8), dp(4))
-            background = rounded(Color.BLACK, dp(24).toFloat(), 0xFF262A35.toInt())
+            background = DashboardGlassDrawable(dp(30).toFloat(), dashboardSurfaceStyle())
         }
         val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val monthLabel = TextView(this).apply {

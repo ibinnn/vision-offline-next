@@ -1,43 +1,36 @@
-# Dynamic Island UI dan overlay tahap awal
+# Dynamic Island UI dan Overlay Nexa
 
-## Referensi sumber
+## Arsitektur saat ini
 
-Pemetaan `IslandView.smali` menunjukkan bahwa tampilan lama memiliki beberapa keadaan dan jenis konten, termasuk notifikasi (`K_NOTIF`), panggilan (`K_CALL`), incoming call (`K_INCOMING`), musik (`K_MUSIC`), alarm (`K_ALARM`), baterai/pengisian, navigasi, timer, agenda, buds, focus, dan beberapa kartu utilitas lain. Karena itu Dynamic Island bukan satu banner notifikasi saja; ia merupakan host beberapa jenis sesi dan kartu.
+Implementasi **Nexa** memisahkan layer tampilan menjadi dua surface yang berbagi state dan tema secara real-time melalui `NotificationEventStore` dan `NexaSettingsBus`:
 
-Di `NotifService.smali`, alur notifikasi memeriksa preferensi global `notif`, daftar paket yang diblokir pengguna (`notif_blocked`), kategori transport, serta ranking sistem. Notifikasi panggilan, alarm, dan ongoing/live dialihkan ke handler khusus sebelum alur notifikasi biasa. Konten yang sama juga dideduplikasi memakai signature per notification key.
+1. **Pratinjau Interaktif dalam Aplikasi (`ui/island/DynamicIslandHost.kt`)**
+   - Dibangun dengan Jetpack Compose dan tema *dark glassmorphism*.
+   - Menyediakan switcher mode langsung untuk meninjau seluruh 6 state desain: **Idle**, **WhatsApp (Notifikasi Compact)**, **Musik**, **Timer**, **Dashboard**, dan **Stacked**.
+   - Menampilkan data asli dari `NotificationEventStore` bila tersedia, serta *sample preview* yang rapi ketika belum ada notifikasi aktif.
 
-## UI Kotlin dalam aplikasi
+2. **Overlay di Atas Aplikasi Lain (`ui/island/DynamicIslandOverlayService.kt` + `ui/island/OverlayViews.kt`)**
+   - Memakai `View` native ringan dan Canvas custom (`ProgressRingView`, `EqualizerView`) dengan `LruCache` ikon aplikasi (`AppIconCache`) agar hemat baterai dan responsif.
+   - **HyperOS-safe window management**:
+     - Posisi vertikal dihitung satu kali dari `DisplayCutout` (Android 11+, dengan fallback aman).
+     - Perubahan ukuran window (`updateViewLayout`) hanya terjadi satu kali saat pengguna mengetuk untuk beralih antara kapsul compact dan panel expanded — tidak pernah melakukan animasi *relayout* window per-frame.
+     - Menggunakan `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL | FLAG_LAYOUT_IN_SCREEN` (*Sentuhan Aman*).
+   - **6 State Overlay**:
+     - `IDLE`: kapsul gelap dengan ikon sparkle `ic_nexa_sparkle`.
+     - `NOTIF`: ikon aplikasi + judul/subjudul 2 baris + badge jumlah pesan & chevron (`2 >`).
+     - `MEDIA`: ikon aplikasi/musik + judul & artis + visualizer 5-bar + tombol Play/Pause.
+     - `TIMER`: ikon timer oranye + hitung mundur/stopwatch real-time + tombol Pause/aksi.
+     - `DASHBOARD`: maskot robot, sapaan waktu lokal, jam/tanggal/baterai, tile *DND* / *Rekam Layar* / *Screenshot* / *Hotspot*, dan kartu *Acara Mendatang*.
+     - `STACKED`: daftar notifikasi aktif, timestamp relatif, indikator belum dibaca, progress ring unduhan, dismiss satuan, dan tombol *Hapus Semua*.
 
-File: `app/src/main/java/com/visionoffline/next/ui/island/DynamicIslandHost.kt`
+## Batasan keamanan Android
+- **DND**: toggle langsung aktif bila pengguna memberikan *Notification Policy Access*; jika belum, membuka halaman pengaturan DND.
+- **Acara Mendatang**: membaca kalender lokal hanya bila izin `READ_CALENDAR` diberikan.
+- **Hotspot & Rekam Layar**: diarahkan ke panel/aplikasi sistem karena pembatasan Android 10–15+ untuk aplikasi pihak ketiga.
+- **Screenshot**: menampilkan panduan pintasan sistem agar tidak memaksa izin `AccessibilityService`.
 
-- Menampilkan notifikasi terbaru dari `NotificationEventStore`.
-- Pill dapat diketuk untuk membuka/menutup detail.
-- Ukuran dan visibilitas dianimasikan menggunakan Compose.
-- Observer dilepas saat composable keluar dari komposisi.
-- Komponen di-host di layar aplikasi utama sebagai pratinjau.
-
-## Overlay di atas aplikasi lain — tahap pertama
-
-File: `app/src/main/java/com/visionoffline/next/ui/island/DynamicIslandOverlayService.kt`
-
-- Menggunakan `WindowManager.TYPE_APPLICATION_OVERLAY` dan tampilan native `TextView`, bukan `ComposeView` di dalam Service. Ini menghindari kebutuhan memasang ViewTree lifecycle owner sintetis pada tahap awal.
-- Overlay baru dibuat setelah pengguna memberikan izin tampil di atas aplikasi lain.
-- Kontrol jalankan dan hentikan tersedia dari layar utama.
-- Mengamati `NotificationEventStore`, menampilkan notifikasi aktif terbaru, dan memperbarui isi saat notifikasi masuk/dihapus.
-- Pill dapat diketuk untuk memperluas/meringkas teks.
-- Lebar dibatasi agar tidak memenuhi layar pada perangkat kecil.
-- Tampilan memakai mode cutout short-edges pada Android 9+. Pada perangkat yang mengekspos `DisplayCutout`, posisi vertikal dikalibrasi dari bounding rectangle kamera yang paling dekat dengan sumbu tengah layar; bila data cutout tidak tersedia, posisi aman awal tetap digunakan.
-- Lebar minimum pill ditetapkan agar bentuk island tetap terbaca saat notifikasi hanya berisi judul pendek.
-
-Ini adalah milestone overlay fungsional dasar, belum replika penuh dari Dynamic Island referensi. Service saat ini dimulai secara eksplisit dari Activity dan memakai `START_NOT_STICKY`; ketahanan saat sistem menghentikan proses, posisi presisi di berbagai cutout, dan kebijakan foreground-service perlu diuji sebelum dibuat persisten.
-
-## Batasan dan langkah berikutnya
-
-1. Build Gradle dan periksa kompatibilitas API.
-2. Uji izin overlay dan tampilan pada perangkat fisik, termasuk POCO/HyperOS.
-3. Validasi kalibrasi posisi terhadap kamera fisik pada POCO/HyperOS; implementasi kini membaca bounding rectangle cutout, tetapi variasi vendor tetap perlu diuji langsung.
-4. Ganti tampilan placeholder dengan komponen visual island yang lebih kaya setelah perilaku window stabil.
-5. Tambahkan daftar aplikasi yang diblokir dan deduplikasi signature.
-6. Implementasikan panggilan, alarm, media, ongoing/live, OTP, dan inline reply melalui jalur terpisah yang diverifikasi.
-
-Belum ada APK yang dinyatakan siap dipasang atau diuji pengguna. Tahap ini belum selesai tanpa build dan uji perangkat.
+## Langkah pengujian fisik berikutnya
+1. Uji *compact pill* dan *expanded panel* pada perangkat POCO/HyperOS nyata.
+2. Verifikasi kontrol Play/Pause pada Spotify/YouTube Music serta hitung waktu real-time pada aplikasi Clock/Timer.
+3. Uji tombol *Hapus Semua* dan dismiss satuan pada notifikasi *clearable* vs *ongoing*.
+4. Verifikasi tampilan ke-4 tema (*Aurora Blue*, *Nebula Purple*, *Sunset Coral*, *Cyber Teal*) dan responsivitas saat animasi dimatikan.

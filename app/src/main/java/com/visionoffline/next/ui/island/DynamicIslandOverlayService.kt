@@ -2111,6 +2111,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         // beneath it. Expanding the header to the dashboard width makes the island
         // look like a wide black bar instead of the intended pill-to-panel layout.
         val targetHeaderWidth = dp(islandCollapsedWidthDp())
+        // The motion layer draws the animated pill surface only. It must never
+        // stretch across the dashboard, otherwise its rounded fill can cover the
+        // glass panel during expansion.
+        val targetMotionWidth = dp(islandCollapsedWidthDp())
 
         heading.background = if (value) islandShape(topOnly = true) else rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
 
@@ -2149,7 +2153,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
                 val lp = heading.layoutParams as FrameLayout.LayoutParams
                 lp.width = (startHeaderWidth + (targetHeaderWidth - startHeaderWidth) * fraction).toInt()
                 heading.layoutParams = lp
-                motionLp?.let { it.width = (startMotionWidth + (targetWidth - startMotionWidth) * fraction).toInt(); motionView?.layoutParams = it }
+                motionLp?.let {
+                    if (it.width != targetMotionWidth) {
+                        it.width = targetMotionWidth
+                        motionView?.layoutParams = it
+                    }
+                }
                 detailsLp.width = (startDetailsWidth + (targetWidth - startDetailsWidth) * fraction).toInt()
                 details.layoutParams = detailsLp
             }
@@ -2161,7 +2170,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
                     val lp = heading.layoutParams as FrameLayout.LayoutParams
                     lp.width = targetHeaderWidth
                     heading.layoutParams = lp
-                    motionLp?.let { it.width = targetWidth; motionView?.layoutParams = it }
+                    motionLp?.let { it.width = targetMotionWidth; motionView?.layoutParams = it }
                     detailsLp.width = targetWidth
                     details.layoutParams = detailsLp
                     runCatching { windowManager?.updateViewLayout(frame, params) }

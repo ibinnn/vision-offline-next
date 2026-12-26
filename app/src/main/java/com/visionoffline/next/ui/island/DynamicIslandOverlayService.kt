@@ -2107,7 +2107,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         val targetWidth = dp(if (value) islandExpandedWidthDp() else islandCollapsedWidthDp())
         val targetHeight = dp(if (value) expandedContentHeightDp() else islandCollapsedHeightDp())
-        val targetHeaderWidth = targetWidth
+        // Keep the top pill compact and centered while the glass dashboard grows
+        // beneath it. Expanding the header to the dashboard width makes the island
+        // look like a wide black bar instead of the intended pill-to-panel layout.
+        val targetHeaderWidth = dp(islandCollapsedWidthDp())
 
         heading.background = if (value) islandShape(topOnly = true) else rounded(Color.BLACK, dp(28).toFloat(), 0xFF30343B.toInt())
 

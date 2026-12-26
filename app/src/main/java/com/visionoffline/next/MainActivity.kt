@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     private var overlayRequested by mutableStateOf(false)
     private var launcherApps by mutableStateOf(emptyList<LauncherApp>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
-    private var dashboardTiles by mutableStateOf(listOf("dnd", "wifi", "bluetooth", "calendar"))
+    private var dashboardTiles by mutableStateOf(listOf("dnd", "screen_record", "screenshot", "hotspot"))
     private var islandWidthDp by mutableStateOf(168)
     private var islandHeightDp by mutableStateOf(44)
     private var islandExpandedWidthDp by mutableStateOf(352)
@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
     private var themeGradient by mutableStateOf(true)
 
     private fun loadDashboardTiles(): List<String> = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
-        .let { prefs -> (0..3).map { prefs.getString("tile_$it", listOf("dnd", "wifi", "bluetooth", "calendar")[it]) ?: "dnd" } }
+        .let { prefs -> (0..3).map { prefs.getString("tile_$it", listOf("dnd", "screen_record", "screenshot", "hotspot")[it]) ?: "dnd" } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

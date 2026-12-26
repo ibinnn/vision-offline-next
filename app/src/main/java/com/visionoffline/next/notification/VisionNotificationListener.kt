@@ -144,25 +144,16 @@ class VisionNotificationListener : NotificationListenerService() {
     }
 
     private fun isDownloadNotification(packageName: String, title: String?, text: String?): Boolean {
-        val pkg = packageName.lowercase(java.util.Locale.ROOT)
-        val knownDownloadPackages = listOf(
-            "com.android.providers.downloads",
-            "com.android.providers.downloads.ui",
-            "com.google.android.apps.chrome",
-            "com.android.chrome",
-            "com.mi.globalbrowser",
-            "com.android.browser",
-            "org.mozilla.firefox",
-            "com.microsoft.emmx",
-            "com.android.vending"
-        )
+        // A browser or app-store package can post many unrelated notifications.
+        // Only classify a notification as a download when its visible content
+        // actually describes a download; package identity alone is too broad.
         val content = "${title.orEmpty()} ${text.orEmpty()}".lowercase(java.util.Locale.ROOT)
         val downloadTerms = listOf(
             "download", "downloading", "unduhan", "mengunduh",
-            "sedang diunduh", "mengunduh file", "download file"
+            "sedang diunduh", "mengunduh file", "download file",
+            "file downloaded", "unduhan selesai", "download complete"
         )
-        return knownDownloadPackages.any { pkg == it || pkg.startsWith("$it.") } ||
-            downloadTerms.any { content.contains(it) }
+        return downloadTerms.any { content.contains(it) }
     }
 
     private fun messageBundles(extras: Bundle): List<Bundle> {

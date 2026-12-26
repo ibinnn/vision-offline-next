@@ -668,8 +668,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -684,7 +683,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
             // locally by its translucent gradients, highlights and edge strokes.
         }
 
-        frame.isClickable = true
+        // Keep the root container passive. Only the visible pill and dashboard
+        // controls should handle taps; a transparent parent must not swallow them.
+        frame.isClickable = false
+        frame.isFocusable = false
         frame.setOnTouchListener { view, event ->
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && expanded && !replyMode) {
                 view.performClick()

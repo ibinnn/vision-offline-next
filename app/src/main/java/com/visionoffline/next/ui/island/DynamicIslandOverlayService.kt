@@ -1146,7 +1146,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
     private fun selectedDashboardTile(index: Int): DashboardTile {
         val id = getSharedPreferences("vision_dashboard_layout", MODE_PRIVATE)
-            .getString("tile_$index", dashboardTileOptions[index].id)
+            .getString("tile_$index", listOf("dnd", "screen_record", "screenshot", "hotspot")[index])
         return dashboardTileOptions.firstOrNull { it.id == id } ?: dashboardTileOptions[index]
     }
 

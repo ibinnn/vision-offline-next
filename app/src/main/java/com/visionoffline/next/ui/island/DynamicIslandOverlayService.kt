@@ -124,6 +124,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var glanceDots: TextView? = null
     private var dashboardDateView: TextView? = null
     private var dashboardClockView: TextView? = null
+    private var dashboardBatteryView: TextView? = null
+    private var dashboardMemoryView: TextView? = null
     private val dashboardClockTicker = object : Runnable {
         override fun run() {
             updateDashboardClock()
@@ -967,6 +969,18 @@ class DynamicIslandOverlayService : AccessibilityService() {
         dashboardDateView?.text = LocalDate.now().format(
             DateTimeFormatter.ofPattern("EEEE, dd MMM", Locale.getDefault())
         )
+
+        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        dashboardBatteryView?.text = if (level >= 0 && scale > 0) "▰  ${level * 100 / scale}%" else "BATTERY"
+
+        val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+        dashboardMemoryView?.text = "▦  " + String.format(
+            Locale.getDefault(), "%.1f GB RAM tersedia",
+            memoryInfo.availMem / (1024.0 * 1024 * 1024)
+        )
     }
 
     private fun buildDashboardPage(): LinearLayout {
@@ -1003,6 +1017,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = rounded(0x332C3150, dp(18).toFloat(), 0x226F77A8)
         }
+        dashboardBatteryView = battery
         val activeStatus = TextView(this).apply {
             text = "● ACTIVE"
             setTextColor(0xFFD5C9FF.toInt())
@@ -1052,6 +1067,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setTextColor(0xFFBFC0D0.toInt())
             textSize = 11f
         }
+        dashboardMemoryView = ram
         heroInfo.addView(greeting)
         heroInfo.addView(clock)
         heroInfo.addView(ram)
@@ -2395,6 +2411,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         mainHandler.removeCallbacks(dashboardClockTicker)
         dashboardDateView = null
         dashboardClockView = null
+        dashboardBatteryView = null
+        dashboardMemoryView = null
         weatherTimeout?.let(mainHandler::removeCallbacks)
         weatherLocationListener?.let { listener ->
             runCatching { (getSystemService(LOCATION_SERVICE) as? LocationManager)?.removeUpdates(listener) }

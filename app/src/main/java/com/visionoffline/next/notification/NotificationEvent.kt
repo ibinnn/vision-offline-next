@@ -11,10 +11,17 @@ data class NotificationEvent(
     val packageName: String,
     val title: String?,
     val text: String?,
+    val senderName: String? = null,
+    val isDownload: Boolean = false,
     val category: String?,
     val postedAt: Long,
     val isOngoing: Boolean,
-    val isGroupSummary: Boolean
+    val isGroupSummary: Boolean,
+    val chronometerBaseMillis: Long? = null,
+    val chronometerCountDown: Boolean = false,
+    val downloadProgress: Int? = null,
+    val downloadProgressMax: Int? = null,
+    val downloadProgressIndeterminate: Boolean = false
 )
 
 enum class NotificationChange {

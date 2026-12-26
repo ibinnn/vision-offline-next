@@ -3034,6 +3034,7 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
     private var reflectionShader: LinearGradient? = null
     private var rimShader: LinearGradient? = null
     private var lowerReflectionShader: LinearGradient? = null
+    private var topSheenShader: LinearGradient? = null
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         super.onBoundsChange(bounds)
@@ -3045,6 +3046,7 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
             reflectionShader = null
             rimShader = null
             lowerReflectionShader = null
+            topSheenShader = null
             return
         }
         val surfaceColors = when (style) {
@@ -3071,6 +3073,12 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
         rimShader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
             intArrayOf(0x66D8D8FF, 0x2278A8E8, 0x447D65C9, 0x55D8E8FF),
             floatArrayOf(0f, 0.34f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        // Build the narrow specular highlight with the other size-dependent shaders.
+        // Creating a new Shader in draw() caused avoidable allocations on every redraw.
+        topSheenShader = LinearGradient(rect.left + radius, rect.top + 1f,
+            rect.right - radius, rect.top + 1f,
+            intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0x22D7D5FF, 0x00FFFFFF),
+            null, Shader.TileMode.CLAMP)
     }
 
     override fun draw(canvas: Canvas) {
@@ -3090,10 +3098,7 @@ private class DashboardGlassDrawable(private val radius: Float, private val styl
         stroke.shader = rimShader
         stroke.strokeWidth = 1.25f
         canvas.drawRoundRect(rect, radius, radius, stroke)
-        sheen.shader = LinearGradient(rect.left + radius, rect.top + 1f,
-            rect.right - radius, rect.top + 1f,
-            intArrayOf(0x00FFFFFF, 0x55FFFFFF, 0x22D7D5FF, 0x00FFFFFF),
-            null, Shader.TileMode.CLAMP)
+        sheen.shader = topSheenShader
         canvas.drawLine(rect.left + radius, rect.top + 1f, rect.right - radius, rect.top + 1f, sheen)
 
         base.shader = null

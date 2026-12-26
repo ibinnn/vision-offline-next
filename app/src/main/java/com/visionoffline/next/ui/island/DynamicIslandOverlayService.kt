@@ -312,7 +312,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
             isClickable = true
             isFocusable = true
             contentDescription = "Buka aplikasi dari notifikasi"
-            setOnClickListener { setExpanded(!expanded) }
+            setOnClickListener {
+                when {
+                    currentEvent != null -> openCurrentNotification()
+                    !mediaController?.packageName.isNullOrBlank() -> openPackage(mediaController?.packageName.orEmpty())
+                    else -> setExpanded(!expanded)
+                }
+            }
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(8) }
         }
         // Keep the idle island visually clean; notification titles appear here when needed.

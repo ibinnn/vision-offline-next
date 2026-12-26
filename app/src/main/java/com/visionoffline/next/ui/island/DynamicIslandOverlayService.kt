@@ -2840,6 +2840,27 @@ private class NexaMascotView(context: android.content.Context) : View(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (!animator.isStarted) animator.start()
+        if (visibility != View.VISIBLE || windowVisibility != View.VISIBLE) animator.pause()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isAttachedToWindow) return
+        if (visibility == View.VISIBLE && windowVisibility == View.VISIBLE) {
+            if (!animator.isStarted) animator.start() else animator.resume()
+        } else if (animator.isStarted && !animator.isPaused) {
+            animator.pause()
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (!isAttachedToWindow) return
+        if (visibility == View.VISIBLE && this.visibility == View.VISIBLE) {
+            if (!animator.isStarted) animator.start() else animator.resume()
+        } else if (animator.isStarted && !animator.isPaused) {
+            animator.pause()
+        }
     }
 
     override fun onDetachedFromWindow() {

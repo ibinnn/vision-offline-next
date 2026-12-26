@@ -106,20 +106,69 @@ object NexaThemes {
 }
 
 /**
+ * Visual appearance modes sharing the exact same activity state & interaction engine.
+ */
+enum class IslandAppearance(val id: String, val label: String) {
+    CLASSIC_ISLAND("classic_island", "Classic Island"),
+    NEXA_GLASS("nexa_glass", "Nexa Glass");
+
+    companion object {
+        fun byId(id: String?): IslandAppearance =
+            entries.firstOrNull { it.id == id } ?: CLASSIC_ISLAND
+    }
+}
+
+/**
+ * Snapshot of visual & behavioral preferences pushed over [NexaSettingsBus]
+ * so switching modes never restarts the overlay service.
+ */
+data class NexaSettingsSnapshot(
+    val theme: NexaThemeSpec,
+    val appearance: IslandAppearance,
+    val animationsEnabled: Boolean,
+    val showIdleIcon: Boolean,
+    val tapToExpand: Boolean,
+    val hideSensitiveOnLockScreen: Boolean,
+    val offsetXDp: Int,
+    val offsetYDp: Int
+)
+
+/**
  * Local-only visual preferences for Nexa Dynamic Island and dashboard.
  */
 object NexaPreferences {
     private const val FILE_NAME = "nexa_visual_preferences"
     private const val KEY_THEME_ID = "theme_id"
+    private const val KEY_APPEARANCE_ID = "appearance_id"
     private const val KEY_ANIMATIONS_ENABLED = "animations_enabled"
     private const val KEY_SHOW_IDLE_ICON = "show_idle_icon"
+    private const val KEY_TAP_TO_EXPAND = "tap_to_expand"
+    private const val KEY_HIDE_ON_LOCKSCREEN = "hide_sensitive_on_lockscreen"
+    private const val KEY_OFFSET_X_DP = "cutout_offset_x_dp"
+    private const val KEY_OFFSET_Y_DP = "cutout_offset_y_dp"
     private const val KEY_AUTO_HIDE_MS = "auto_hide_ms"
     private const val KEY_OVERLAY_RUNNING = "overlay_running"
 
     private const val DEFAULT_AUTO_HIDE_MS = 5_500L
 
+    const val MIN_OFFSET_X_DP = -120
+    const val MAX_OFFSET_X_DP = 120
+    const val MIN_OFFSET_Y_DP = -40
+    const val MAX_OFFSET_Y_DP = 40
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+
+    fun snapshot(context: Context): NexaSettingsSnapshot = NexaSettingsSnapshot(
+        theme = getTheme(context),
+        appearance = getAppearance(context),
+        animationsEnabled = isAnimationsEnabled(context),
+        showIdleIcon = isShowIdleIcon(context),
+        tapToExpand = isTapToExpand(context),
+        hideSensitiveOnLockScreen = isHideSensitiveOnLockScreen(context),
+        offsetXDp = getOffsetXDp(context),
+        offsetYDp = getOffsetYDp(context)
+    )
 
     fun getThemeId(context: Context): String =
         prefs(context).getString(KEY_THEME_ID, NexaThemes.AuroraBlue.id) ?: NexaThemes.AuroraBlue.id
@@ -129,6 +178,14 @@ object NexaPreferences {
 
     fun setThemeId(context: Context, id: String) {
         prefs(context).edit().putString(KEY_THEME_ID, id).apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
+    fun getAppearance(context: Context): IslandAppearance =
+        IslandAppearance.byId(prefs(context).getString(KEY_APPEARANCE_ID, IslandAppearance.CLASSIC_ISLAND.id))
+
+    fun setAppearance(context: Context, appearance: IslandAppearance) {
+        prefs(context).edit().putString(KEY_APPEARANCE_ID, appearance.id).apply()
         NexaSettingsBus.notifyChanged(context)
     }
 
@@ -148,6 +205,38 @@ object NexaPreferences {
         NexaSettingsBus.notifyChanged(context)
     }
 
+    fun isTapToExpand(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TAP_TO_EXPAND, false)
+
+    fun setTapToExpand(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TAP_TO_EXPAND, enabled).apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
+    fun isHideSensitiveOnLockScreen(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HIDE_ON_LOCKSCREEN, true)
+
+    fun setHideSensitiveOnLockScreen(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HIDE_ON_LOCKSCREEN, enabled).apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
+    fun getOffsetXDp(context: Context): Int =
+        prefs(context).getInt(KEY_OFFSET_X_DP, 0).coerceIn(MIN_OFFSET_X_DP, MAX_OFFSET_X_DP)
+
+    fun setOffsetXDp(context: Context, dp: Int) {
+        prefs(context).edit().putInt(KEY_OFFSET_X_DP, dp.coerceIn(MIN_OFFSET_X_DP, MAX_OFFSET_X_DP)).apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
+    fun getOffsetYDp(context: Context): Int =
+        prefs(context).getInt(KEY_OFFSET_Y_DP, 0).coerceIn(MIN_OFFSET_Y_DP, MAX_OFFSET_Y_DP)
+
+    fun setOffsetYDp(context: Context, dp: Int) {
+        prefs(context).edit().putInt(KEY_OFFSET_Y_DP, dp.coerceIn(MIN_OFFSET_Y_DP, MAX_OFFSET_Y_DP)).apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
     fun getAutoHideMs(context: Context): Long =
         prefs(context).getLong(KEY_AUTO_HIDE_MS, DEFAULT_AUTO_HIDE_MS)
 
@@ -160,12 +249,12 @@ object NexaPreferences {
 }
 
 /**
- * Lightweight in-process bus so the overlay service reacts instantly when theme or
- * animation preferences change in MainActivity.
+ * Lightweight in-process bus so the overlay service reacts instantly when theme,
+ * appearance mode, gesture mode, cutout offset, or animation preferences change.
  */
 object NexaSettingsBus {
     fun interface Listener {
-        fun onSettingsChanged(theme: NexaThemeSpec, animationsEnabled: Boolean, showIdleIcon: Boolean)
+        fun onSettingsChanged(settings: NexaSettingsSnapshot)
     }
 
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<Listener>()
@@ -179,9 +268,7 @@ object NexaSettingsBus {
     }
 
     fun notifyChanged(context: Context) {
-        val theme = NexaPreferences.getTheme(context)
-        val animations = NexaPreferences.isAnimationsEnabled(context)
-        val showIdle = NexaPreferences.isShowIdleIcon(context)
-        listeners.forEach { runCatching { it.onSettingsChanged(theme, animations, showIdle) } }
+        val snapshot = NexaPreferences.snapshot(context)
+        listeners.forEach { runCatching { it.onSettingsChanged(snapshot) } }
     }
 }

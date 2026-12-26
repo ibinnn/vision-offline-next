@@ -49,5 +49,8 @@ Those payment components are explicitly excluded from the new app.
 
 ## Current status
 
-Only the starter app shell and notification-listener placeholder are implemented. This map records
-observed permissions and must be refined against the complete manifest and code paths.
+Implemented on branch `feature/ios-classic-island`:
+- Core notification listener, deduplication, privacy redaction on lock screen, and in-memory event store.
+- Optional privacy-minimal `NexaAccessibilityService` (`canRetrieveWindowContent="false"`, `accessibilityEventTypes=""`) used strictly for `TYPE_ACCESSIBILITY_OVERLAY` status-bar/camera-cutout centering on HyperOS, with safe `TYPE_APPLICATION_OVERLAY` fallback.
+- Classic Island & Nexa Glass modes sharing the unified `IslandActivityCoordinator`, `IslandMotionController`, `IslandGestureDetector`, `MediaSessionHelper`, and `MonotonicTimerCalculator`.
+- Remaining items to test on physical POCO/HyperOS hardware: cutout calibration, Spotify/YouTube Music transport callbacks, external Clock timer actions, lock-screen redaction, and idle battery impact.

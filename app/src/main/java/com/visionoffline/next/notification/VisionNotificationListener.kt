@@ -1,16 +1,20 @@
 package com.visionoffline.next.notification
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.content.ComponentName
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.visionoffline.next.ui.island.MonotonicTimerCalculator
 
 /**
  * Receives system notification events and exposes normalized updates to Nexa.
@@ -156,12 +160,12 @@ class VisionNotificationListener : NotificationListenerService() {
     private fun toEvent(sbn: StatusBarNotification): NotificationEvent? {
         val notification = sbn.notification
         val extras = notification.extras ?: Bundle.EMPTY
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)
+        val rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)
             ?.toString()
             ?.trim()
             ?.takeIf(String::isNotEmpty)
 
-        val text = extractMessageText(extras)
+        val rawText = extractMessageText(extras)
             ?.toString()
             ?.trim()
             ?.takeIf(String::isNotEmpty)
@@ -174,7 +178,7 @@ class VisionNotificationListener : NotificationListenerService() {
         val isMedia = isMediaNotification(notification)
         val isTimer = isTimerNotification(notification)
 
-        if (title == null && text == null && !isTimer && !isMedia) return null
+        if (rawTitle == null && rawText == null && !isTimer && !isMedia) return null
 
         val kind = when {
             isMedia -> NotificationKind.MEDIA
@@ -196,27 +200,87 @@ class VisionNotificationListener : NotificationListenerService() {
             false
         }
 
-        val isPlaying = if (isMedia) resolveMediaPlaying(notification) else false
-        val primaryAction = if (isMedia) {
-            findActionByKeywords(notification, listOf("pause", "play", "jeda", "putar"))
-        } else if (isTimer) {
-            findActionByKeywords(notification, listOf("pause", "stop", "jeda", "berhenti", "reset", "resume"))
-        } else {
-            null
+        // Real MediaSession metadata (never fabricated)
+        val mediaToken = if (isMedia) extractMediaToken(notification) else null
+        val mediaController = mediaToken?.let { token ->
+            runCatching { MediaController(this, token) }.getOrNull()
+        }
+        val mediaMetadata = runCatching { mediaController?.metadata }.getOrNull()
+        val playbackState = runCatching { mediaController?.playbackState }.getOrNull()
+
+        val isPlaying = if (isMedia) resolveMediaPlaying(notification, playbackState) else false
+
+        val resolvedTitle = when {
+            isMedia -> mediaMetadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?.takeIf { it.isNotBlank() } ?: rawTitle
+            isTimer -> rawTitle ?: "Timer"
+            else -> rawTitle
         }
 
         val mediaArtist = if (isMedia) {
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            mediaMetadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+                ?: mediaMetadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
+                ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                 ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         } else {
             null
         }
 
+        val albumArt = if (isMedia) {
+            val fromMeta = mediaMetadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: mediaMetadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val rawArt = fromMeta ?: extractLargeIconBitmap(notification)
+            rawArt?.let(::scaleBitmapSafely)
+        } else {
+            null
+        }
+
+        val primaryAction = when {
+            isMedia -> findActionByKeywords(notification, listOf("pause", "play", "jeda", "putar"))
+            isTimer -> findActionByKeywords(notification, listOf("pause", "resume", "jeda", "lanjut"))
+            else -> null
+        }
+
+        val secondaryAction = if (isTimer) {
+            findActionByKeywords(
+                notification,
+                listOf("cancel", "delete", "stop", "reset", "hapus", "batal", "berhenti"),
+                exclude = primaryAction
+            )
+        } else {
+            null
+        }
+
+        val prevAction = if (isMedia) {
+            findActionByKeywords(notification, listOf("prev", "previous", "sebelum", "rewind"), allowFallback = false)
+        } else {
+            null
+        }
+
+        val nextAction = if (isMedia) {
+            findActionByKeywords(notification, listOf("next", "skip", "berikut", "forward"), allowFallback = false)
+        } else {
+            null
+        }
+
+        val timerElapsedAnchor = if (isTimer && notification.`when` > 0L) {
+            MonotonicTimerCalculator.wallClockToElapsedAnchor(notification.`when`)
+        } else {
+            0L
+        }
+
+        val timerPaused = if (isTimer) {
+            val label = primaryAction?.title?.toString()?.lowercase().orEmpty()
+            label.contains("resume") || label.contains("start") || label.contains("lanjut") || label.contains("mulai")
+        } else {
+            false
+        }
+
         return NotificationEvent(
             key = sbn.key,
             packageName = sbn.packageName,
-            title = title ?: if (isTimer) "Timer" else null,
-            text = text,
+            title = resolvedTitle,
+            text = rawText,
             category = notification.category,
             postedAt = sbn.postTime,
             isOngoing = sbn.isOngoing,
@@ -229,18 +293,32 @@ class VisionNotificationListener : NotificationListenerService() {
             usesChronometer = isTimer,
             chronometerCountDown = countDown,
             chronometerBase = notification.`when`,
+            timerElapsedAnchorMs = timerElapsedAnchor,
+            timerTotalDurationMs = 0L,
+            timerIsPaused = timerPaused,
             mediaArtist = mediaArtist,
+            mediaAlbumArt = albumArt,
+            mediaDurationMs = mediaMetadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L,
+            mediaPositionMs = playbackState?.position?.coerceAtLeast(0L) ?: 0L,
+            mediaPositionUpdateElapsedMs = playbackState?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(),
+            mediaPlaybackSpeed = if ((playbackState?.playbackSpeed ?: 0f) > 0f) playbackState!!.playbackSpeed else 1f,
+            mediaToken = mediaToken,
             isPlaying = isPlaying,
             isClearable = sbn.isClearable,
+            visibility = notification.visibility,
             contentIntent = notification.contentIntent,
             primaryActionIntent = primaryAction?.actionIntent,
-            primaryActionLabel = primaryAction?.title?.toString()
+            primaryActionLabel = primaryAction?.title?.toString(),
+            secondaryActionIntent = secondaryAction?.actionIntent,
+            secondaryActionLabel = secondaryAction?.title?.toString(),
+            previousActionIntent = prevAction?.actionIntent,
+            nextActionIntent = nextAction?.actionIntent
         )
     }
 
-    private fun resolveMediaPlaying(notification: Notification): Boolean {
+    private fun extractMediaToken(notification: Notification): MediaSession.Token? {
         val extras = notification.extras ?: Bundle.EMPTY
-        val token = runCatching {
+        return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
             } else {
@@ -248,14 +326,37 @@ class VisionNotificationListener : NotificationListenerService() {
                 extras.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
             }
         }.getOrNull()
+    }
 
-        if (token != null) {
-            val state = runCatching {
-                MediaController(this, token).playbackState?.state
-            }.getOrNull()
-            if (state != null) {
-                return state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
-            }
+    private fun extractLargeIconBitmap(notification: Notification): Bitmap? {
+        val largeIcon = notification.getLargeIcon() ?: return null
+        val drawable = runCatching { largeIcon.loadDrawable(this) }.getOrNull() ?: return null
+        return if (drawable is BitmapDrawable) drawable.bitmap else null
+    }
+
+    private fun scaleBitmapSafely(bitmap: Bitmap): Bitmap {
+        val maxPx = 192
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= maxPx && h <= maxPx) return bitmap
+        val ratio = maxPx.toFloat() / maxOf(w, h).toFloat()
+        return runCatching {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (w * ratio).toInt().coerceAtLeast(1),
+                (h * ratio).toInt().coerceAtLeast(1),
+                true
+            )
+        }.getOrDefault(bitmap)
+    }
+
+    private fun resolveMediaPlaying(
+        notification: Notification,
+        playbackState: PlaybackState?
+    ): Boolean {
+        if (playbackState != null) {
+            return playbackState.state == PlaybackState.STATE_PLAYING ||
+                playbackState.state == PlaybackState.STATE_BUFFERING
         }
 
         // Heuristic fallback: if notification exposes a "Pause" action, track is likely playing.
@@ -268,13 +369,22 @@ class VisionNotificationListener : NotificationListenerService() {
 
     private fun findActionByKeywords(
         notification: Notification,
-        keywords: List<String>
+        keywords: List<String>,
+        exclude: Notification.Action? = null,
+        allowFallback: Boolean = true
     ): Notification.Action? {
         val actions = notification.actions ?: return null
         return actions.firstOrNull { action ->
-            val label = action.title?.toString()?.lowercase().orEmpty()
-            keywords.any { kw -> label.contains(kw) } && action.actionIntent != null
-        } ?: actions.firstOrNull { it.actionIntent != null }
+            action !== exclude &&
+                action.actionIntent != null &&
+                keywords.any { kw ->
+                    action.title?.toString()?.lowercase().orEmpty().contains(kw)
+                }
+        } ?: if (allowFallback) {
+            actions.firstOrNull { it !== exclude && it.actionIntent != null }
+        } else {
+            null
+        }
     }
 
     private fun extractMessageText(extras: Bundle): CharSequence? {

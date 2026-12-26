@@ -1,6 +1,9 @@
 package com.visionoffline.next.notification
 
+import android.app.Notification
 import android.app.PendingIntent
+import android.graphics.Bitmap
+import android.media.session.MediaSession
 
 /**
  * Classifies active notifications so Nexa Dynamic Island can render specialized
@@ -16,8 +19,8 @@ enum class NotificationKind {
 /**
  * A privacy-conscious, in-memory representation of a notification.
  *
- * Message text and PendingIntents are kept only in process memory. Do not log
- * this object or persist it without an explicit user-facing history setting.
+ * Message text, bitmaps, and PendingIntents are kept only in process memory.
+ * Do not log this object or persist it without an explicit user-facing setting.
  */
 data class NotificationEvent(
     val key: String,
@@ -36,18 +39,63 @@ data class NotificationEvent(
     val usesChronometer: Boolean = false,
     val chronometerCountDown: Boolean = false,
     val chronometerBase: Long = 0L,
+    val timerElapsedAnchorMs: Long = 0L,
+    val timerTotalDurationMs: Long = 0L,
+    val timerIsPaused: Boolean = false,
     val mediaArtist: String? = null,
+    val mediaAlbumArt: Bitmap? = null,
+    val mediaDurationMs: Long = 0L,
+    val mediaPositionMs: Long = 0L,
+    val mediaPositionUpdateElapsedMs: Long = 0L,
+    val mediaPlaybackSpeed: Float = 1f,
+    val mediaToken: MediaSession.Token? = null,
     val isPlaying: Boolean = false,
     val isClearable: Boolean = true,
+    val visibility: Int = Notification.VISIBILITY_PUBLIC,
     val contentIntent: PendingIntent? = null,
     val primaryActionIntent: PendingIntent? = null,
-    val primaryActionLabel: String? = null
+    val primaryActionLabel: String? = null,
+    val secondaryActionIntent: PendingIntent? = null,
+    val secondaryActionLabel: String? = null,
+    val previousActionIntent: PendingIntent? = null,
+    val nextActionIntent: PendingIntent? = null
 ) {
     val progressPercent: Int
         get() = when {
             progressMax <= 0 || progress < 0 -> -1
             else -> ((progress * 100L) / progressMax).toInt().coerceIn(0, 100)
         }
+}
+
+/**
+ * Enforces lock-screen content redaction rules when device is locked.
+ */
+object NotificationPrivacyHelper {
+    fun shouldRedactContent(
+        visibility: Int,
+        isDeviceLocked: Boolean,
+        hideSensitiveOnLockScreen: Boolean
+    ): Boolean {
+        if (!isDeviceLocked || !hideSensitiveOnLockScreen) return false
+        return visibility == Notification.VISIBILITY_PRIVATE ||
+            visibility == Notification.VISIBILITY_SECRET
+    }
+
+    fun safeTitle(event: NotificationEvent, redacted: Boolean, appLabelFallback: String): String {
+        if (redacted && event.visibility == Notification.VISIBILITY_SECRET) {
+            return "Notifikasi tersembunyi"
+        }
+        return if (redacted) {
+            appLabelFallback
+        } else {
+            event.title?.takeIf { it.isNotBlank() } ?: appLabelFallback
+        }
+    }
+
+    fun safeBody(event: NotificationEvent, redacted: Boolean): String {
+        if (redacted) return "Konten disembunyikan di layar kunci"
+        return event.text?.takeIf { it.isNotBlank() } ?: event.packageName
+    }
 }
 
 enum class NotificationChange {

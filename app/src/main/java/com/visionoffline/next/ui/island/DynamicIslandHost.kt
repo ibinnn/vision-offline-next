@@ -65,6 +65,7 @@ import com.visionoffline.next.dashboard.QuickTileHelper
 import com.visionoffline.next.notification.NotificationEvent
 import com.visionoffline.next.notification.NotificationEventStore
 import com.visionoffline.next.notification.NotificationKind
+import com.visionoffline.next.theme.IslandAppearance
 import com.visionoffline.next.theme.NexaThemeSpec
 import com.visionoffline.next.theme.NexaThemes
 import kotlinx.coroutines.delay
@@ -76,27 +77,34 @@ enum class NexaPreviewMode(val label: String) {
     NOTIF("WhatsApp"),
     MEDIA("Musik"),
     TIMER("Timer"),
+    SPLIT("Split"),
     DASHBOARD("Dashboard"),
     STACKED("Stacked")
 }
 
 /**
- * Interactive in-app Nexa Dynamic Island showcase mirroring all 6 states from the design:
- * Idle State, Notifikasi WhatsApp, Music Player, Timer & Stopwatch, Nexa Dashboard,
- * and Notifikasi Stacked. Displays live NotificationEventStore data when present or
- * crisp sample previews otherwise.
+ * Interactive in-app Nexa Dynamic Island showcase mirroring both **Classic Island**
+ * (pure black iOS capsule, zero border/glow) and **Nexa Glass** states:
+ * Idle State, Notifikasi WhatsApp, Music Player, Timer & Stopwatch, Split Live Activities,
+ * Nexa Dashboard, and Notifikasi Stacked.
  */
 @Composable
 fun DynamicIslandHost(
     modifier: Modifier = Modifier,
     theme: NexaThemeSpec = NexaThemes.AuroraBlue,
+    appearance: IslandAppearance = IslandAppearance.CLASSIC_ISLAND,
     animationsEnabled: Boolean = true,
     showIdleIcon: Boolean = true,
     onIslandClick: (NotificationEvent) -> Unit = {}
 ) {
     val context = LocalContext.current
     var activeNotifs by remember { mutableStateOf(NotificationEventStore.activeSnapshot()) }
-    var selectedMode by remember { mutableStateOf(NexaPreviewMode.DASHBOARD) }
+    var selectedMode by remember {
+        mutableStateOf(
+            if (appearance == IslandAppearance.CLASSIC_ISLAND) NexaPreviewMode.SPLIT
+            else NexaPreviewMode.DASHBOARD
+        )
+    }
     var demoPlaying by remember { mutableStateOf(true) }
     var demoTimerRunning by remember { mutableStateOf(true) }
     var demoTimerSeconds by remember { mutableIntStateOf(24 * 60 + 17) }
@@ -221,15 +229,16 @@ fun DynamicIslandHost(
                     label = "nexa_island_preview"
                 ) { mode ->
                     when (mode) {
-                        NexaPreviewMode.IDLE -> PreviewIdlePill(theme, showIdleIcon) {
+                        NexaPreviewMode.IDLE -> PreviewIdlePill(theme, appearance, showIdleIcon) {
                             selectedMode = NexaPreviewMode.DASHBOARD
                         }
-                        NexaPreviewMode.NOTIF -> PreviewNotifPill(theme, liveStandard) {
+                        NexaPreviewMode.NOTIF -> PreviewNotifPill(theme, appearance, liveStandard) {
                             liveStandard?.let(onIslandClick)
                             selectedMode = NexaPreviewMode.STACKED
                         }
                         NexaPreviewMode.MEDIA -> PreviewMediaPill(
                             theme = theme,
+                            appearance = appearance,
                             event = liveMedia,
                             isPlaying = liveMedia?.isPlaying ?: demoPlaying,
                             animationsEnabled = animationsEnabled,
@@ -243,6 +252,7 @@ fun DynamicIslandHost(
                         )
                         NexaPreviewMode.TIMER -> PreviewTimerPill(
                             theme = theme,
+                            appearance = appearance,
                             event = liveTimer,
                             demoSeconds = demoTimerSeconds,
                             isRunning = demoTimerRunning,
@@ -254,6 +264,14 @@ fun DynamicIslandHost(
                                 }
                             }
                         )
+                        NexaPreviewMode.SPLIT -> PreviewSplitPill(
+                            theme = theme,
+                            appearance = appearance,
+                            isPlaying = liveMedia?.isPlaying ?: demoPlaying,
+                            animationsEnabled = animationsEnabled
+                        ) {
+                            selectedMode = NexaPreviewMode.MEDIA
+                        }
                         NexaPreviewMode.DASHBOARD -> PreviewDashboardPanel(
                             theme = theme,
                             onSwitchToStacked = { selectedMode = NexaPreviewMode.STACKED }
@@ -267,12 +285,14 @@ fun DynamicIslandHost(
                     }
                 }
 
-                // Caption matching mockup cards
+                // Caption matching active appearance & state
+                val modePrefix = if (appearance == IslandAppearance.CLASSIC_ISLAND) "Classic Island" else "Nexa Glass"
                 val caption = when (selectedMode) {
-                    NexaPreviewMode.IDLE -> "Idle State · Ringkas & Elegan"
-                    NexaPreviewMode.NOTIF -> "Notifikasi · Prioritas & Detail Lengkap"
-                    NexaPreviewMode.MEDIA -> "Music Player · Kontrol Cepat & Visualizer"
-                    NexaPreviewMode.TIMER -> "Timer & Stopwatch · Pantau Waktu Praktis"
+                    NexaPreviewMode.IDLE -> "$modePrefix · Idle di Tengah Kamera"
+                    NexaPreviewMode.NOTIF -> "$modePrefix · Notifikasi Compact"
+                    NexaPreviewMode.MEDIA -> "$modePrefix · Music Live Activity"
+                    NexaPreviewMode.TIMER -> "$modePrefix · Timer Monotonik"
+                    NexaPreviewMode.SPLIT -> "$modePrefix · Split Musik + Timer"
                     NexaPreviewMode.DASHBOARD -> "Nexa Dashboard · Lebih Luas & Powerful"
                     NexaPreviewMode.STACKED -> "Notifikasi Stacked · Rapi & Interaktif"
                 }
@@ -335,18 +355,27 @@ fun DynamicIslandHost(
 }
 
 @Composable
-private fun PreviewIdlePill(theme: NexaThemeSpec, showIcon: Boolean, onClick: () -> Unit) {
+private fun PreviewIdlePill(
+    theme: NexaThemeSpec,
+    appearance: IslandAppearance,
+    showIcon: Boolean,
+    onClick: () -> Unit
+) {
+    val isClassic = appearance == IslandAppearance.CLASSIC_ISLAND
     Box(
         modifier = Modifier
-            .width(152.dp)
-            .height(38.dp)
+            .width(if (isClassic) 124.dp else 152.dp)
+            .height(if (isClassic) 34.dp else 38.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color(0xF2080A14))
-            .border(1.dp, theme.glassBorder.copy(alpha = 0.4f), RoundedCornerShape(50))
+            .background(if (isClassic) Color.Black else Color(0xF2080A14))
+            .then(
+                if (isClassic) Modifier
+                else Modifier.border(1.dp, theme.glassBorder.copy(alpha = 0.4f), RoundedCornerShape(50))
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (showIcon) {
+        if (!isClassic && showIcon) {
             Image(
                 painter = painterResource(R.drawable.ic_nexa_sparkle),
                 contentDescription = "Nexa Idle",
@@ -359,21 +388,30 @@ private fun PreviewIdlePill(theme: NexaThemeSpec, showIcon: Boolean, onClick: ()
 @Composable
 private fun PreviewNotifPill(
     theme: NexaThemeSpec,
+    appearance: IslandAppearance,
     event: NotificationEvent?,
     onClick: () -> Unit
 ) {
+    val isClassic = appearance == IslandAppearance.CLASSIC_ISLAND
     val title = event?.title?.takeIf { it.isNotBlank() } ?: "Rizky"
     val body = event?.text?.takeIf { it.isNotBlank() } ?: "Oke, sampai nanti ya!"
     val count = event?.messageCount?.coerceAtLeast(1) ?: 2
 
     Row(
         modifier = Modifier
-            .fillMaxWidth(0.92f)
+            .fillMaxWidth(if (isClassic) 0.88f else 0.92f)
             .clip(RoundedCornerShape(50))
             .background(
-                Brush.horizontalGradient(listOf(Color(0xF00B0E1E), Color(0xF0131938)))
+                if (isClassic) {
+                    Brush.horizontalGradient(listOf(Color.Black, Color.Black))
+                } else {
+                    Brush.horizontalGradient(listOf(Color(0xF00B0E1E), Color(0xF0131938)))
+                }
             )
-            .border(1.dp, theme.glassBorder.copy(alpha = 0.55f), RoundedCornerShape(50))
+            .then(
+                if (isClassic) Modifier
+                else Modifier.border(1.dp, theme.glassBorder.copy(alpha = 0.55f), RoundedCornerShape(50))
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -381,7 +419,7 @@ private fun PreviewNotifPill(
         Image(
             painter = painterResource(R.drawable.ic_chat_badge),
             contentDescription = null,
-            modifier = Modifier.size(26.dp).clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.size(24.dp).clip(RoundedCornerShape(8.dp))
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -395,31 +433,39 @@ private fun PreviewNotifPill(
             )
             Text(
                 text = body,
-                color = Color(0xFFBFCBFF),
+                color = if (isClassic) Color(0xB8FFFFFF) else Color(0xFFBFCBFF),
                 fontSize = 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(8.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Brush.horizontalGradient(listOf(theme.accentStart, theme.accentEnd)))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = count.toString(),
-                color = Color.White,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold
-            )
+        if (isClassic) {
             Image(
                 painter = painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(14.dp)
             )
+        } else {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(theme.accentStart, theme.accentEnd)))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = count.toString(),
+                    color = Color.White,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Image(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
         }
     }
 }
@@ -427,13 +473,37 @@ private fun PreviewNotifPill(
 @Composable
 private fun PreviewMediaPill(
     theme: NexaThemeSpec,
+    appearance: IslandAppearance,
     event: NotificationEvent?,
     isPlaying: Boolean,
     animationsEnabled: Boolean,
     onTogglePlay: () -> Unit
 ) {
+    val isClassic = appearance == IslandAppearance.CLASSIC_ISLAND
     val song = event?.title?.takeIf { it.isNotBlank() } ?: "Better Together"
     val artist = event?.mediaArtist ?: event?.text ?: "Sabrina Carpenter"
+
+    if (isClassic) {
+        Row(
+            modifier = Modifier
+                .width(214.dp)
+                .height(34.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black)
+                .clickable(onClick = onTogglePlay)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_music),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+            )
+            ComposeEqualizer(theme = theme, isPlaying = isPlaying && animationsEnabled, monochrome = true)
+        }
+        return
+    }
 
     Row(
         modifier = Modifier
@@ -470,7 +540,7 @@ private fun PreviewMediaPill(
             )
         }
         Spacer(Modifier.width(8.dp))
-        ComposeEqualizer(theme = theme, isPlaying = isPlaying && animationsEnabled)
+        ComposeEqualizer(theme = theme, isPlaying = isPlaying && animationsEnabled, monochrome = false)
         Spacer(Modifier.width(9.dp))
         Box(
             modifier = Modifier
@@ -491,7 +561,67 @@ private fun PreviewMediaPill(
 }
 
 @Composable
-private fun ComposeEqualizer(theme: NexaThemeSpec, isPlaying: Boolean) {
+private fun PreviewSplitPill(
+    theme: NexaThemeSpec,
+    appearance: IslandAppearance,
+    isPlaying: Boolean,
+    animationsEnabled: Boolean,
+    onClick: () -> Unit
+) {
+    val isClassic = appearance == IslandAppearance.CLASSIC_ISLAND
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .width(178.dp)
+                .height(34.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (isClassic) Color.Black else Color(0xF00B0E1E))
+                .then(
+                    if (isClassic) Modifier
+                    else Modifier.border(1.dp, theme.glassBorder.copy(alpha = 0.55f), RoundedCornerShape(50))
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_music),
+                contentDescription = null,
+                modifier = Modifier.size(21.dp).clip(RoundedCornerShape(6.dp))
+            )
+            ComposeEqualizer(theme = theme, isPlaying = isPlaying && animationsEnabled, monochrome = isClassic)
+        }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (isClassic) Color.Black else Color(0xF00B0E1E))
+                .then(
+                    if (isClassic) Modifier
+                    else Modifier.border(1.dp, theme.glassBorder.copy(alpha = 0.55f), CircleShape)
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_timer),
+                contentDescription = "Timer bubble",
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposeEqualizer(
+    theme: NexaThemeSpec,
+    isPlaying: Boolean,
+    monochrome: Boolean = false
+) {
     val infinite = rememberInfiniteTransition(label = "eq")
     val phase by infinite.animateFloat(
         initialValue = 0f,
@@ -499,11 +629,15 @@ private fun ComposeEqualizer(theme: NexaThemeSpec, isPlaying: Boolean) {
         animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
         label = "eq_phase"
     )
-    Canvas(modifier = Modifier.size(width = 26.dp, height = 18.dp)) {
+    Canvas(modifier = Modifier.size(width = 24.dp, height = 16.dp)) {
         val bars = 5
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (bars - 1)) / bars
-        val brush = Brush.verticalGradient(listOf(theme.glow, theme.accentEnd))
+        val brush = if (monochrome) {
+            Brush.verticalGradient(listOf(Color.White, Color(0xFFD1D5DB)))
+        } else {
+            Brush.verticalGradient(listOf(theme.glow, theme.accentEnd))
+        }
         for (i in 0 until bars) {
             val frac = if (isPlaying) {
                 (0.28f + ((sin(phase + i * 1.15f) + 1f) / 2f) * 0.72f)
@@ -524,65 +658,78 @@ private fun ComposeEqualizer(theme: NexaThemeSpec, isPlaying: Boolean) {
 @Composable
 private fun PreviewTimerPill(
     theme: NexaThemeSpec,
+    appearance: IslandAppearance,
     event: NotificationEvent?,
     demoSeconds: Int,
     isRunning: Boolean,
     onToggle: () -> Unit
 ) {
+    val isClassic = appearance == IslandAppearance.CLASSIC_ISLAND
     val display = if (event != null && event.chronometerBase > 0L) {
         DeviceStatusHelper.formatChronometer(event.chronometerBase, event.chronometerCountDown)
     } else {
         val h = demoSeconds / 3600
         val m = (demoSeconds % 3600) / 60
         val s = demoSeconds % 60
-        String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+        if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+        else String.format(Locale.US, "%02d:%02d", m, s)
     }
 
     Row(
         modifier = Modifier
-            .width(230.dp)
+            .width(if (isClassic) 186.dp else 230.dp)
+            .height(if (isClassic) 34.dp else 44.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color(0xF00B0E1E))
-            .border(1.dp, theme.glassBorder.copy(alpha = 0.55f), RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(if (isClassic) Color.Black else Color(0xF00B0E1E))
+            .then(
+                if (isClassic) Modifier
+                else Modifier.border(1.dp, theme.glassBorder.copy(alpha = 0.55f), RoundedCornerShape(50))
+            )
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(24.dp)
                 .clip(CircleShape)
-                .background(Color(0x33FFB347))
-                .border(1.dp, Color(0x88FFB347), CircleShape),
+                .background(Color(0x33FF9F0A))
+                .then(
+                    if (isClassic) Modifier
+                    else Modifier.border(1.dp, Color(0x88FFB347), CircleShape)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_timer),
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
         Text(
             text = display,
-            color = Color(0xFFFFC466),
-            fontSize = 15.sp,
+            color = Color(0xFFFF9F0A),
+            fontSize = if (isClassic) 13.5.sp else 15.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp
+            letterSpacing = 0.6.sp
         )
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
-                .clickable(onClick = onToggle),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(if (isRunning) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = "Pause/Resume",
-                modifier = Modifier.size(14.dp)
-            )
+        if (!isClassic) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(if (isRunning) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = "Pause/Resume",
+                    modifier = Modifier.size(13.dp)
+                )
+            }
         }
     }
 }

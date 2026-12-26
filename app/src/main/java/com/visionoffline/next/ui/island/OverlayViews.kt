@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -13,31 +14,107 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.view.View
+import android.view.ViewOutlineProvider
+import com.visionoffline.next.theme.IslandAppearance
 import com.visionoffline.next.theme.NexaThemeSpec
 import kotlin.math.sin
 
 /**
- * Lightweight in-memory icon cache so repeated overlay updates never stall
- * on PackageManager disk lookups.
+ * Lightweight in-memory icon & label caches so repeated overlay updates never
+ * stall on PackageManager disk lookups.
  */
 internal object AppIconCache {
-    private val cache = LruCache<String, Drawable>(48)
+    private val iconCache = LruCache<String, Drawable>(48)
+    private val labelCache = LruCache<String, String>(48)
 
     fun load(context: Context, packageName: String): Drawable? {
-        cache.get(packageName)?.let { return it }
+        iconCache.get(packageName)?.let { return it }
         val loaded = runCatching {
             context.packageManager.getApplicationIcon(packageName)
         }.getOrNull() ?: return null
-        cache.put(packageName, loaded)
+        iconCache.put(packageName, loaded)
+        return loaded
+    }
+
+    fun loadLabel(context: Context, packageName: String): String {
+        labelCache.get(packageName)?.let { return it }
+        val loaded = runCatching {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            context.packageManager.getApplicationLabel(info)?.toString()?.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: packageName
+        labelCache.put(packageName, loaded)
         return loaded
     }
 
     fun clear() {
-        cache.evictAll()
+        iconCache.evictAll()
+        labelCache.evictAll()
     }
 }
 
+/**
+ * Applies smooth hardware-accelerated rounded/capsule clipping outline to any View.
+ */
+internal fun View.applyCapsuleOutline(radiusPx: Float) {
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            val r = radiusPx.coerceAtMost(minOf(view.width, view.height) / 2f)
+            outline.setRoundRect(0, 0, view.width, view.height, r)
+        }
+    }
+    clipToOutline = true
+}
+
 internal object GlassDrawableFactory {
+    /**
+     * Pure black capsule drawable for Classic Island mode:
+     * zero borders, zero glow, smooth anti-aliased edges.
+     */
+    fun classicBlack(radiusPx: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.BLACK)
+            cornerRadius = radiusPx
+        }
+
+    fun classicSurface(radiusPx: Float, alpha: Int = 28): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.argb(alpha.coerceIn(0, 255), 255, 255, 255))
+            cornerRadius = radiusPx
+        }
+
+    fun classicCircle(fillColor: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fillColor)
+        }
+
+    fun pillBackground(
+        appearance: IslandAppearance,
+        theme: NexaThemeSpec,
+        radiusPx: Float,
+        strokePx: Int,
+        isIdle: Boolean = false
+    ): GradientDrawable {
+        if (appearance == IslandAppearance.CLASSIC_ISLAND) {
+            return classicBlack(radiusPx)
+        }
+        return if (isIdle) idlePill(theme, radiusPx, strokePx) else compactPill(theme, radiusPx, strokePx)
+    }
+
+    fun panelBackground(
+        appearance: IslandAppearance,
+        theme: NexaThemeSpec,
+        radiusPx: Float,
+        strokePx: Int
+    ): GradientDrawable {
+        if (appearance == IslandAppearance.CLASSIC_ISLAND) {
+            return classicBlack(radiusPx)
+        }
+        return glassPanel(theme, radiusPx, strokePx)
+    }
+
     fun idlePill(theme: NexaThemeSpec, radiusPx: Float, strokePx: Int): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
@@ -72,7 +149,23 @@ internal object GlassDrawableFactory {
             setStroke(strokePx, withAlpha(theme.glassBorderInt, 165))
         }
 
-    fun glassCard(theme: NexaThemeSpec, radiusPx: Float, strokePx: Int, active: Boolean = false): GradientDrawable {
+    fun glassCard(
+        theme: NexaThemeSpec,
+        radiusPx: Float,
+        strokePx: Int,
+        active: Boolean = false,
+        appearance: IslandAppearance = IslandAppearance.NEXA_GLASS
+    ): GradientDrawable {
+        if (appearance == IslandAppearance.CLASSIC_ISLAND) {
+            return GradientDrawable().apply {
+                cornerRadius = radiusPx
+                if (active) {
+                    setColor(Color.argb(72, 255, 255, 255))
+                } else {
+                    setColor(Color.argb(28, 255, 255, 255))
+                }
+            }
+        }
         val fill = if (active) {
             intArrayOf(withAlpha(theme.accentStartInt, 195), withAlpha(theme.accentEndInt, 180))
         } else {
@@ -97,15 +190,26 @@ internal object GlassDrawableFactory {
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(fillColor)
-            setStroke(strokePx, strokeColor)
+            if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
+                setStroke(strokePx, strokeColor)
+            }
         }
 
-    fun tabPill(active: Boolean, theme: NexaThemeSpec, radiusPx: Float): GradientDrawable =
+    fun tabPill(
+        active: Boolean,
+        theme: NexaThemeSpec,
+        radiusPx: Float,
+        appearance: IslandAppearance = IslandAppearance.NEXA_GLASS
+    ): GradientDrawable =
         GradientDrawable().apply {
             cornerRadius = radiusPx
             if (active) {
-                setColor(withAlpha(theme.accentStartInt, 155))
-                setStroke(1, withAlpha(Color.WHITE, 100))
+                if (appearance == IslandAppearance.CLASSIC_ISLAND) {
+                    setColor(Color.argb(56, 255, 255, 255))
+                } else {
+                    setColor(withAlpha(theme.accentStartInt, 155))
+                    setStroke(1, withAlpha(Color.WHITE, 100))
+                }
             } else {
                 setColor(Color.TRANSPARENT)
             }
@@ -124,7 +228,7 @@ internal object GlassDrawableFactory {
 }
 
 /**
- * Circular download progress ring matching the 72% Download item in Nexa Stacked Notifications.
+ * Circular progress ring used for download progress and expanded timer readout.
  */
 internal class ProgressRingView(context: Context) : View(context) {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -138,29 +242,39 @@ internal class ProgressRingView(context: Context) : View(context) {
         color = Color.parseColor("#60A5FA")
     }
     private val oval = RectF()
-    private var percent = 0
+    private var fraction = 0f
+    private var strokeWidthDp = 2.6f
 
-    fun setProgress(value: Int, accentColor: Int) {
-        percent = value.coerceIn(0, 100)
+    fun setProgress(value: Int, accentColor: Int, strokeDp: Float = 2.6f) {
+        fraction = (value.coerceIn(0, 100)) / 100f
+        strokeWidthDp = strokeDp
+        progressPaint.color = accentColor
+        invalidate()
+    }
+
+    fun setProgressFraction(value: Float, accentColor: Int, strokeDp: Float = 3.2f) {
+        fraction = value.coerceIn(0f, 1f)
+        strokeWidthDp = strokeDp
         progressPaint.color = accentColor
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val stroke = resources.displayMetrics.density * 2.6f
+        val stroke = resources.displayMetrics.density * strokeWidthDp
         trackPaint.strokeWidth = stroke
         progressPaint.strokeWidth = stroke
         val pad = stroke / 2f + 1f
         oval.set(pad, pad, width - pad, height - pad)
         canvas.drawOval(oval, trackPaint)
-        canvas.drawArc(oval, -90f, 360f * (percent / 100f), false, progressPaint)
+        canvas.drawArc(oval, -90f, 360f * fraction, false, progressPaint)
     }
 }
 
 /**
- * Lightweight 5-bar music visualizer drawn on Canvas; runs only when playing
- * and attached to a visible window.
+ * Lightweight 5-bar playback-activity waveform drawn on Canvas.
+ * Represents playback state (playing vs paused), not raw FFT audio amplitude.
+ * Runs only while playing and attached to a visible window (battery-friendly ~15fps).
  */
 internal class EqualizerView(context: Context) : View(context) {
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -175,15 +289,19 @@ internal class EqualizerView(context: Context) : View(context) {
     private val ticker = object : Runnable {
         override fun run() {
             if (!animating || !isAttachedToWindow) return
-            phase += 0.38
+            phase += 0.34
             invalidate()
-            handler.postDelayed(this, 90L)
+            handler.postDelayed(this, 66L)
         }
     }
 
     fun configure(accentStart: Int, accentEnd: Int, isPlaying: Boolean, animationsEnabled: Boolean) {
+        val colorChanged = startColor != accentStart || endColor != accentEnd
         startColor = accentStart
         endColor = accentEnd
+        if (colorChanged && width > 0 && height > 0) {
+            updateShader(width, height)
+        }
         val shouldAnimate = isPlaying && animationsEnabled
         if (shouldAnimate != animating) {
             animating = shouldAnimate
@@ -208,18 +326,25 @@ internal class EqualizerView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0 && h > 0) {
-            barPaint.shader = LinearGradient(
+        if (w > 0 && h > 0) updateShader(w, h)
+    }
+
+    private fun updateShader(w: Int, h: Int) {
+        barPaint.shader = if (startColor == endColor) {
+            null
+        } else {
+            LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
                 startColor, endColor, Shader.TileMode.CLAMP
             )
         }
+        barPaint.color = startColor
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val count = 5
-        val gap = resources.displayMetrics.density * 2.2f
+        val gap = resources.displayMetrics.density * 2.0f
         val barWidth = ((width - gap * (count - 1)) / count).coerceAtLeast(2f)
         val maxH = height.toFloat()
         val baseFractions = floatArrayOf(0.45f, 0.78f, 1.0f, 0.65f, 0.42f)
@@ -227,9 +352,9 @@ internal class EqualizerView(context: Context) : View(context) {
         for (i in 0 until count) {
             val fraction = if (animating) {
                 val wave = (sin(phase + i * 1.15) + 1.0) / 2.0
-                (0.28 + wave * 0.72).toFloat()
+                (0.24 + wave * 0.76).toFloat()
             } else {
-                baseFractions[i] * 0.45f
+                baseFractions[i] * 0.36f
             }
             val barH = (maxH * fraction).coerceAtLeast(barWidth)
             val left = i * (barWidth + gap)

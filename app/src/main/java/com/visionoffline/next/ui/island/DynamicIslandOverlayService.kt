@@ -143,6 +143,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private val notificationCollapse = Runnable { if (!replyMode && currentEvent != null) setExpanded(false) }
     private var replyMode = false
     private var sizeAnimator: ValueAnimator? = null
+    private var sizeAnimationGeneration = 0
     private var mediaManager: MediaSessionManager? = null
     private var mediaController: MediaController? = null
     private var mediaCard: LinearLayout? = null
@@ -2097,6 +2098,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
         val details = panel ?: return
         val params = windowParams ?: return
 
+        // Invalidate the previous transition before cancelling it. Android may still
+        // deliver onAnimationEnd after cancel(); a generation guard prevents an old
+        // close/open animation from overwriting the newest layout dimensions.
+        val animationGeneration = ++sizeAnimationGeneration
         sizeAnimator?.cancel()
         details.animate().cancel()
 
@@ -2147,6 +2152,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (animationGeneration != sizeAnimationGeneration) return
                     params.width = targetWidth
                     params.height = targetHeight
                     val lp = heading.layoutParams as FrameLayout.LayoutParams

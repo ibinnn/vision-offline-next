@@ -685,11 +685,13 @@ class DynamicIslandOverlayService : AccessibilityService() {
 
         // Keep the root container passive. Only the visible pill and dashboard
         // controls should handle taps; a transparent parent must not swallow them.
-        frame.isClickable = false
+        // The window only covers the pill or the visible dashboard bounds.
+        // Keep the root clickable so ACTION_OUTSIDE reaches its listener on Android;
+        // child controls still receive normal in-window touches first.
+        frame.isClickable = true
         frame.isFocusable = false
-        frame.setOnTouchListener { view, event ->
+        frame.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && expanded && !replyMode) {
-                view.performClick()
                 setExpanded(false)
                 true
             } else false

@@ -1,6 +1,7 @@
 package com.visionoffline.next.notification
 
 import android.app.PendingIntent
+import android.app.RemoteInput
 
 /**
  * Classifies active notifications so Nexa Dynamic Island can render specialized
@@ -12,6 +13,16 @@ enum class NotificationKind {
     TIMER,
     PROGRESS
 }
+
+/**
+ * Holds an in-memory free-form RemoteInput reply target from a notification action.
+ * Never persisted or logged.
+ */
+data class ReplyAction(
+    val pendingIntent: PendingIntent,
+    val remoteInput: RemoteInput,
+    val label: String
+)
 
 /**
  * A privacy-conscious, in-memory representation of a notification.
@@ -41,7 +52,8 @@ data class NotificationEvent(
     val isClearable: Boolean = true,
     val contentIntent: PendingIntent? = null,
     val primaryActionIntent: PendingIntent? = null,
-    val primaryActionLabel: String? = null
+    val primaryActionLabel: String? = null,
+    val replyAction: ReplyAction? = null
 ) {
     val progressPercent: Int
         get() = when {
@@ -85,7 +97,6 @@ object NotificationEventStore {
         if (bridge != null) {
             bridge.dismiss(key)
         } else {
-            // Fallback local removal if listener isn't bound yet.
             val removed = synchronized(this) { active.remove(key) }
             if (removed != null) {
                 observers.forEach { observer ->

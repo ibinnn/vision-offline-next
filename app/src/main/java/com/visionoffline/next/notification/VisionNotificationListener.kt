@@ -212,6 +212,8 @@ class VisionNotificationListener : NotificationListenerService() {
             null
         }
 
+        val replyAction = findReplyAction(notification)
+
         return NotificationEvent(
             key = sbn.key,
             packageName = sbn.packageName,
@@ -234,8 +236,24 @@ class VisionNotificationListener : NotificationListenerService() {
             isClearable = sbn.isClearable,
             contentIntent = notification.contentIntent,
             primaryActionIntent = primaryAction?.actionIntent,
-            primaryActionLabel = primaryAction?.title?.toString()
+            primaryActionLabel = primaryAction?.title?.toString(),
+            replyAction = replyAction
         )
+    }
+
+    private fun findReplyAction(notification: Notification): ReplyAction? {
+        val actions = notification.actions ?: return null
+        for (action in actions) {
+            val intent = action.actionIntent ?: continue
+            val inputs = action.remoteInputs ?: continue
+            val freeForm = inputs.firstOrNull { it.allowFreeFormInput } ?: continue
+            return ReplyAction(
+                pendingIntent = intent,
+                remoteInput = freeForm,
+                label = action.title?.toString()?.takeIf { it.isNotBlank() } ?: "Balas"
+            )
+        }
+        return null
     }
 
     private fun resolveMediaPlaying(notification: Notification): Boolean {

@@ -21,6 +21,7 @@ import com.visionoffline.next.dashboard.CalendarHelper
 import com.visionoffline.next.dashboard.QuickTileHelper
 import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
+import com.visionoffline.next.theme.CutoutCalibration
 import com.visionoffline.next.theme.NexaPreferences
 import com.visionoffline.next.theme.NexaThemes
 import com.visionoffline.next.ui.app.LauncherAppItem
@@ -37,6 +38,9 @@ class MainActivity : ComponentActivity() {
     private var themeId by mutableStateOf(NexaThemes.AuroraBlue.id)
     private var animationsEnabled by mutableStateOf(true)
     private var showIdleIcon by mutableStateOf(true)
+    private var splitBubbleEnabled by mutableStateOf(true)
+    private var persistentMode by mutableStateOf(true)
+    private var calibration by mutableStateOf(CutoutCalibration.AutoUniversal)
     private var launcherApps by mutableStateOf(emptyList<LauncherAppItem>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
 
@@ -72,6 +76,9 @@ class MainActivity : ComponentActivity() {
                     hasCalendarPermission = hasCalendarPermission,
                     animationsEnabled = animationsEnabled,
                     showIdleIcon = showIdleIcon,
+                    splitBubbleEnabled = splitBubbleEnabled,
+                    persistentMode = persistentMode,
+                    calibration = calibration,
                     launcherApps = launcherApps,
                     blockedPackages = blockedPackages,
                     onSelectTheme = { id ->
@@ -85,6 +92,21 @@ class MainActivity : ComponentActivity() {
                     onShowIdleIconChange = { show ->
                         NexaPreferences.setShowIdleIcon(this, show)
                         showIdleIcon = show
+                    },
+                    onSplitBubbleChange = { enabled ->
+                        NexaPreferences.setSplitBubbleEnabled(this, enabled)
+                        splitBubbleEnabled = enabled
+                    },
+                    onPersistentModeChange = { enabled ->
+                        NexaPreferences.setPersistentMode(this, enabled)
+                        persistentMode = enabled
+                        if (overlayRequested) {
+                            sendOverlayAction(DynamicIslandOverlayService.ACTION_UPDATE_FGS)
+                        }
+                    },
+                    onCalibrationChange = { cal ->
+                        NexaPreferences.setCalibration(this, cal)
+                        calibration = cal
                     },
                     onPackageBlockedChange = { app, blocked ->
                         NotificationPreferences.setPackageBlocked(this, app.packageName, blocked)
@@ -150,7 +172,11 @@ class MainActivity : ComponentActivity() {
             if (action != null) this.action = action
         }
         runCatching {
-            startService(intent)
+            if (persistentMode && action == null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
             overlayRequested = true
         }
     }
@@ -191,6 +217,9 @@ class MainActivity : ComponentActivity() {
         themeId = NexaPreferences.getThemeId(this)
         animationsEnabled = NexaPreferences.isAnimationsEnabled(this)
         showIdleIcon = NexaPreferences.isShowIdleIcon(this)
+        splitBubbleEnabled = NexaPreferences.isSplitBubbleEnabled(this)
+        persistentMode = NexaPreferences.isPersistentMode(this)
+        calibration = NexaPreferences.getCalibration(this)
         blockedPackages = NotificationPreferences.blockedPackages(this)
         launcherApps = loadLauncherApps()
     }

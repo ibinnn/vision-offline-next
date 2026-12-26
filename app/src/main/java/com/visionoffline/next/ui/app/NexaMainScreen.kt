@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import android.os.Build
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -47,9 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.visionoffline.next.R
+import com.visionoffline.next.theme.CutoutCalibration
 import com.visionoffline.next.theme.NexaThemeSpec
 import com.visionoffline.next.theme.NexaThemes
 import com.visionoffline.next.ui.island.DynamicIslandHost
+import kotlin.math.roundToInt
 
 data class LauncherAppItem(val packageName: String, val label: String)
 
@@ -64,11 +69,17 @@ fun NexaMainScreen(
     hasCalendarPermission: Boolean,
     animationsEnabled: Boolean,
     showIdleIcon: Boolean,
+    splitBubbleEnabled: Boolean,
+    persistentMode: Boolean,
+    calibration: CutoutCalibration,
     launcherApps: List<LauncherAppItem>,
     blockedPackages: Set<String>,
     onSelectTheme: (String) -> Unit,
     onAnimationsChange: (Boolean) -> Unit,
     onShowIdleIconChange: (Boolean) -> Unit,
+    onSplitBubbleChange: (Boolean) -> Unit,
+    onPersistentModeChange: (Boolean) -> Unit,
+    onCalibrationChange: (CutoutCalibration) -> Unit,
     onPackageBlockedChange: (LauncherAppItem, Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onNotificationsEnabledChange: (Boolean) -> Unit,
@@ -419,6 +430,130 @@ fun NexaMainScreen(
                     theme = theme,
                     onCheckedChange = onShowIdleIconChange
                 )
+                GlassDivider()
+                ToggleRow(
+                    title = "Split / Dual Bubble",
+                    subtitle = "Pisahkan 2 aktivitas aktif sekaligus (mis. Musik + Timer)",
+                    checked = splitBubbleEnabled,
+                    theme = theme,
+                    onCheckedChange = onSplitBubbleChange
+                )
+                GlassDivider()
+                ToggleRow(
+                    title = "Mode Persisten (Tahan Mati)",
+                    subtitle = "Foreground service ringan agar tidak mudah dimatikan HyperOS/OEM",
+                    checked = persistentMode,
+                    theme = theme,
+                    onCheckedChange = onPersistentModeChange
+                )
+            }
+
+            // 6b. Kalibrasi Kamera (Kompatibel Semua Android)
+            GlassCard(theme = theme) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Kalibrasi Kamera",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${Build.MODEL} · API ${Build.VERSION.SDK_INT}",
+                        color = theme.glow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Text(
+                    text = "Geser slider agar kapsul menempel presisi di punch-hole / notch HP mana pun (termasuk POCO X8 Pro).",
+                    color = Color(0xFFBFCBFF),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp, bottom = 10.dp)
+                )
+
+                // Preset chips
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PresetChip(
+                        modifier = Modifier.weight(1f),
+                        label = "Auto",
+                        selected = calibration == CutoutCalibration.AutoUniversal,
+                        theme = theme,
+                        onClick = { onCalibrationChange(CutoutCalibration.AutoUniversal) }
+                    )
+                    PresetChip(
+                        modifier = Modifier.weight(1f),
+                        label = "Punch-Hole",
+                        selected = calibration == CutoutCalibration.CenterPunchHole,
+                        theme = theme,
+                        onClick = { onCalibrationChange(CutoutCalibration.CenterPunchHole) }
+                    )
+                    PresetChip(
+                        modifier = Modifier.weight(1f),
+                        label = "Pill Lebar",
+                        selected = calibration == CutoutCalibration.WidePill,
+                        theme = theme,
+                        onClick = { onCalibrationChange(CutoutCalibration.WidePill) }
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                CalibrationSlider(
+                    label = "Posisi Horizontal (X)",
+                    value = calibration.offsetXdp,
+                    range = -120f..120f,
+                    unit = "dp",
+                    theme = theme,
+                    onValueChange = { onCalibrationChange(calibration.copy(offsetXdp = it)) }
+                )
+                CalibrationSlider(
+                    label = "Posisi Vertikal (Y)",
+                    value = calibration.offsetYdp,
+                    range = -24f..48f,
+                    unit = "dp",
+                    theme = theme,
+                    onValueChange = { onCalibrationChange(calibration.copy(offsetYdp = it)) }
+                )
+                CalibrationSlider(
+                    label = "Lebar Kapsul Idle",
+                    value = calibration.idleWidthDp,
+                    range = 72f..220f,
+                    unit = "dp",
+                    theme = theme,
+                    onValueChange = { onCalibrationChange(calibration.copy(idleWidthDp = it)) }
+                )
+                CalibrationSlider(
+                    label = "Tinggi Kapsul Idle",
+                    value = calibration.idleHeightDp,
+                    range = 24f..50f,
+                    unit = "dp",
+                    theme = theme,
+                    onValueChange = { onCalibrationChange(calibration.copy(idleHeightDp = it)) }
+                )
+            }
+
+            // 6c. Panduan Gesture Dynamic Island
+            GlassCard(theme = theme) {
+                Text(
+                    text = "Gesture Dynamic Island",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "• Tap singkat: Buka aplikasi sumber / Dashboard\n• Tahan (Long-press): Expand panel besar (Dashboard / Notifikasi)\n• Geser atas: Tutup / sembunyikan sementara\n• Geser kiri/kanan: Pindah mode (Notif ↔ Musik ↔ Timer)\n• Tap luar panel: Tutup otomatis",
+                    color = Color(0xFFD0DBFF),
+                    fontSize = 11.2.sp,
+                    lineHeight = 17.sp
+                )
             }
 
             // 7. Filter Notifikasi per Aplikasi
@@ -741,3 +876,74 @@ private fun nexaSwitchColors(theme: NexaThemeSpec) = SwitchDefaults.colors(
     uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
     uncheckedBorderColor = Color.White.copy(alpha = 0.25f)
 )
+
+@Composable
+private fun PresetChip(
+    modifier: Modifier,
+    label: String,
+    selected: Boolean,
+    theme: NexaThemeSpec,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(theme.accentStart, theme.accentEnd))
+                else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.05f)))
+            )
+            .border(
+                1.dp,
+                if (selected) Color.White.copy(alpha = 0.5f) else theme.glassBorder.copy(alpha = 0.35f),
+                RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color(0xFFD0DBFF),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun CalibrationSlider(
+    label: String,
+    value: Int,
+    range: ClosedFloatingPointRange<Float>,
+    unit: String,
+    theme: NexaThemeSpec,
+    onValueChange: (Int) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, color = Color(0xFFD0DBFF), fontSize = 11.5.sp)
+            Text(
+                text = "${if (value > 0 && range.start < 0f) "+" else ""}$value $unit",
+                color = theme.glow,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = theme.accentStart,
+                inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+            )
+        )
+    }
+}
+

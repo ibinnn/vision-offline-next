@@ -1,36 +1,30 @@
 # Dynamic Island UI dan Overlay Nexa
 
-## Arsitektur saat ini
+## Arsitektur saat ini (Universal Android 8.0 – 15+)
 
 Implementasi **Nexa** memisahkan layer tampilan menjadi dua surface yang berbagi state dan tema secara real-time melalui `NotificationEventStore` dan `NexaSettingsBus`:
 
 1. **Pratinjau Interaktif dalam Aplikasi (`ui/island/DynamicIslandHost.kt`)**
    - Dibangun dengan Jetpack Compose dan tema *dark glassmorphism*.
-   - Menyediakan switcher mode langsung untuk meninjau seluruh 6 state desain: **Idle**, **WhatsApp (Notifikasi Compact)**, **Musik**, **Timer**, **Dashboard**, dan **Stacked**.
-   - Menampilkan data asli dari `NotificationEventStore` bila tersedia, serta *sample preview* yang rapi ketika belum ada notifikasi aktif.
+   - Switcher mode langsung untuk meninjau ke-6 state: **Idle**, **WhatsApp (Notifikasi Compact)**, **Musik**, **Timer**, **Dashboard**, dan **Stacked**.
 
-2. **Overlay di Atas Aplikasi Lain (`ui/island/DynamicIslandOverlayService.kt` + `ui/island/OverlayViews.kt`)**
-   - Memakai `View` native ringan dan Canvas custom (`ProgressRingView`, `EqualizerView`) dengan `LruCache` ikon aplikasi (`AppIconCache`) agar hemat baterai dan responsif.
-   - **HyperOS-safe window management**:
-     - Posisi vertikal dihitung satu kali dari `DisplayCutout` (Android 11+, dengan fallback aman).
-     - Perubahan ukuran window (`updateViewLayout`) hanya terjadi satu kali saat pengguna mengetuk untuk beralih antara kapsul compact dan panel expanded — tidak pernah melakukan animasi *relayout* window per-frame.
-     - Menggunakan `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL | FLAG_LAYOUT_IN_SCREEN` (*Sentuhan Aman*).
-   - **6 State Overlay**:
-     - `IDLE`: kapsul gelap dengan ikon sparkle `ic_nexa_sparkle`.
-     - `NOTIF`: ikon aplikasi + judul/subjudul 2 baris + badge jumlah pesan & chevron (`2 >`).
-     - `MEDIA`: ikon aplikasi/musik + judul & artis + visualizer 5-bar + tombol Play/Pause.
-     - `TIMER`: ikon timer oranye + hitung mundur/stopwatch real-time + tombol Pause/aksi.
-     - `DASHBOARD`: maskot robot, sapaan waktu lokal, jam/tanggal/baterai, tile *DND* / *Rekam Layar* / *Screenshot* / *Hotspot*, dan kartu *Acara Mendatang*.
-     - `STACKED`: daftar notifikasi aktif, timestamp relatif, indikator belum dibaca, progress ring unduhan, dismiss satuan, dan tombol *Hapus Semua*.
+2. **Overlay Dynamic Island Real Physics (`ui/island/DynamicIslandOverlayService.kt` + `ui/island/OverlayViews.kt`)**
+   - **Single-Capsule Spring Morphing**: Satu kapsul `FrameLayout` persisten yang menganimasikan **lebar, tinggi, dan corner radius** dengan `ValueAnimator` + `OvershootInterpolator` tanpa memanggil `updateViewLayout()` saat berpindah antar mode compact (`IDLE` ↔ `NOTIF` ↔ `MEDIA` ↔ `TIMER`).
+   - **Split / Dual Bubble**: Otomatis menampilkan gelembung kedua di samping kapsul utama saat dua aktivitas live berjalan bersamaan (misalnya Musik + Timer atau Notifikasi + Timer).
+   - **Gesture Lengkap**:
+     - *Tap singkat*: buka aplikasi sumber (`contentIntent`) atau Dashboard.
+     - *Long-press*: *haptic feedback* + expand panel besar.
+     - *Swipe atas*: sembunyikan/tutup sementara.
+     - *Swipe kiri/kanan*: berpindah antar sesi aktif (`Notif ↔ Musik ↔ Timer`).
+     - *Tap luar panel* (`FLAG_WATCH_OUTSIDE_TOUCH`): tutup panel otomatis.
+   - **Inline Quick Reply (`RemoteInput`)**: Tombol **Balas** di dalam kartu notifikasi pesan; membuka fokus input sementara hanya selama pengguna mengetik lalu langsung mengembalikan `FLAG_NOT_FOCUSABLE`.
+   - **Kompatibel Semua Android (`API 26–35+`)**:
+     - Deteksi `DisplayCutout` otomatis (Android 11+ via `currentWindowMetrics`, Android 9–10 via `rootWindowInsets`, Android 8 fallback aman).
+     - **Kalibrasi Kamera Live** di aplikasi (`offsetX`, `offsetY`, `idleWidth`, `idleHeight`) + preset **Auto**, **Punch-Hole** (cocok sebagai titik awal POCO X8 Pro), dan **Pill Lebar**.
+   - **Mode Persisten Opsional (`specialUse` Foreground Service)**: Deklarasi sesuai Android 14+ agar layanan tidak mudah dimatikan OEM/HyperOS.
 
 ## Batasan keamanan Android
 - **DND**: toggle langsung aktif bila pengguna memberikan *Notification Policy Access*; jika belum, membuka halaman pengaturan DND.
 - **Acara Mendatang**: membaca kalender lokal hanya bila izin `READ_CALENDAR` diberikan.
-- **Hotspot & Rekam Layar**: diarahkan ke panel/aplikasi sistem karena pembatasan Android 10–15+ untuk aplikasi pihak ketiga.
+- **Hotspot & Rekam Layar**: diarahkan ke panel/aplikasi sistem karena pembatasan Android 10–15+.
 - **Screenshot**: menampilkan panduan pintasan sistem agar tidak memaksa izin `AccessibilityService`.
-
-## Langkah pengujian fisik berikutnya
-1. Uji *compact pill* dan *expanded panel* pada perangkat POCO/HyperOS nyata.
-2. Verifikasi kontrol Play/Pause pada Spotify/YouTube Music serta hitung waktu real-time pada aplikasi Clock/Timer.
-3. Uji tombol *Hapus Semua* dan dismiss satuan pada notifikasi *clearable* vs *ongoing*.
-4. Verifikasi tampilan ke-4 tema (*Aurora Blue*, *Nebula Purple*, *Sunset Coral*, *Cyber Teal*) dan responsivitas saat animasi dimatikan.

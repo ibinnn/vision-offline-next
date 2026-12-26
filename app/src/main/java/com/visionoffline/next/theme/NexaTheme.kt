@@ -106,7 +106,24 @@ object NexaThemes {
 }
 
 /**
- * Local-only visual preferences for Nexa Dynamic Island and dashboard.
+ * Per-device camera cutout calibration so Nexa fits ANY Android device
+ * (center punch-hole like POCO X8 Pro, corner punch-hole, teardrop, or wide pill).
+ */
+data class CutoutCalibration(
+    val offsetXdp: Int = 0,
+    val offsetYdp: Int = 0,
+    val idleWidthDp: Int = 112,
+    val idleHeightDp: Int = 34
+) {
+    companion object {
+        val AutoUniversal = CutoutCalibration(offsetXdp = 0, offsetYdp = 0, idleWidthDp = 112, idleHeightDp = 34)
+        val CenterPunchHole = CutoutCalibration(offsetXdp = 0, offsetYdp = 0, idleWidthDp = 96, idleHeightDp = 31)
+        val WidePill = CutoutCalibration(offsetXdp = 0, offsetYdp = 2, idleWidthDp = 148, idleHeightDp = 36)
+    }
+}
+
+/**
+ * Local-only visual and calibration preferences for Nexa Dynamic Island.
  */
 object NexaPreferences {
     private const val FILE_NAME = "nexa_visual_preferences"
@@ -115,6 +132,12 @@ object NexaPreferences {
     private const val KEY_SHOW_IDLE_ICON = "show_idle_icon"
     private const val KEY_AUTO_HIDE_MS = "auto_hide_ms"
     private const val KEY_OVERLAY_RUNNING = "overlay_running"
+    private const val KEY_PERSISTENT_MODE = "persistent_fgs_mode"
+    private const val KEY_OFFSET_X = "cutout_offset_x_dp"
+    private const val KEY_OFFSET_Y = "cutout_offset_y_dp"
+    private const val KEY_IDLE_WIDTH = "cutout_idle_width_dp"
+    private const val KEY_IDLE_HEIGHT = "cutout_idle_height_dp"
+    private const val KEY_SPLIT_BUBBLE = "split_bubble_enabled"
 
     private const val DEFAULT_AUTO_HIDE_MS = 5_500L
 
@@ -148,6 +171,41 @@ object NexaPreferences {
         NexaSettingsBus.notifyChanged(context)
     }
 
+    fun isSplitBubbleEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SPLIT_BUBBLE, true)
+
+    fun setSplitBubbleEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SPLIT_BUBBLE, enabled).apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
+    fun isPersistentMode(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PERSISTENT_MODE, true)
+
+    fun setPersistentMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PERSISTENT_MODE, enabled).apply()
+    }
+
+    fun getCalibration(context: Context): CutoutCalibration {
+        val p = prefs(context)
+        return CutoutCalibration(
+            offsetXdp = p.getInt(KEY_OFFSET_X, CutoutCalibration.AutoUniversal.offsetXdp).coerceIn(-120, 120),
+            offsetYdp = p.getInt(KEY_OFFSET_Y, CutoutCalibration.AutoUniversal.offsetYdp).coerceIn(-24, 48),
+            idleWidthDp = p.getInt(KEY_IDLE_WIDTH, CutoutCalibration.AutoUniversal.idleWidthDp).coerceIn(72, 220),
+            idleHeightDp = p.getInt(KEY_IDLE_HEIGHT, CutoutCalibration.AutoUniversal.idleHeightDp).coerceIn(24, 50)
+        )
+    }
+
+    fun setCalibration(context: Context, cal: CutoutCalibration) {
+        prefs(context).edit()
+            .putInt(KEY_OFFSET_X, cal.offsetXdp.coerceIn(-120, 120))
+            .putInt(KEY_OFFSET_Y, cal.offsetYdp.coerceIn(-24, 48))
+            .putInt(KEY_IDLE_WIDTH, cal.idleWidthDp.coerceIn(72, 220))
+            .putInt(KEY_IDLE_HEIGHT, cal.idleHeightDp.coerceIn(24, 50))
+            .apply()
+        NexaSettingsBus.notifyChanged(context)
+    }
+
     fun getAutoHideMs(context: Context): Long =
         prefs(context).getLong(KEY_AUTO_HIDE_MS, DEFAULT_AUTO_HIDE_MS)
 
@@ -160,12 +218,24 @@ object NexaPreferences {
 }
 
 /**
- * Lightweight in-process bus so the overlay service reacts instantly when theme or
- * animation preferences change in MainActivity.
+ * Snapshot delivered to live overlay listeners whenever visual or calibration
+ * settings change in MainActivity.
+ */
+data class NexaLiveSettings(
+    val theme: NexaThemeSpec,
+    val animationsEnabled: Boolean,
+    val showIdleIcon: Boolean,
+    val splitBubbleEnabled: Boolean,
+    val calibration: CutoutCalibration
+)
+
+/**
+ * Lightweight in-process bus so the overlay service reacts instantly when theme,
+ * animation, split-bubble, or cutout calibration sliders change.
  */
 object NexaSettingsBus {
     fun interface Listener {
-        fun onSettingsChanged(theme: NexaThemeSpec, animationsEnabled: Boolean, showIdleIcon: Boolean)
+        fun onSettingsChanged(settings: NexaLiveSettings)
     }
 
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<Listener>()
@@ -179,9 +249,13 @@ object NexaSettingsBus {
     }
 
     fun notifyChanged(context: Context) {
-        val theme = NexaPreferences.getTheme(context)
-        val animations = NexaPreferences.isAnimationsEnabled(context)
-        val showIdle = NexaPreferences.isShowIdleIcon(context)
-        listeners.forEach { runCatching { it.onSettingsChanged(theme, animations, showIdle) } }
+        val snapshot = NexaLiveSettings(
+            theme = NexaPreferences.getTheme(context),
+            animationsEnabled = NexaPreferences.isAnimationsEnabled(context),
+            showIdleIcon = NexaPreferences.isShowIdleIcon(context),
+            splitBubbleEnabled = NexaPreferences.isSplitBubbleEnabled(context),
+            calibration = NexaPreferences.getCalibration(context)
+        )
+        listeners.forEach { runCatching { it.onSettingsChanged(snapshot) } }
     }
 }

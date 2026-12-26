@@ -122,6 +122,16 @@ class DynamicIslandOverlayService : AccessibilityService() {
     private var glanceMonth: YearMonth = YearMonth.now()
     private var glanceSelectedDate: LocalDate = LocalDate.now()
     private var glanceDots: TextView? = null
+    private var dashboardDateView: TextView? = null
+    private var dashboardClockView: TextView? = null
+    private val dashboardClockTicker = object : Runnable {
+        override fun run() {
+            updateDashboardClock()
+            if (dashboardDateView != null || dashboardClockView != null) {
+                mainHandler.postDelayed(this, 30_000L)
+            }
+        }
+    }
     private var dashboardPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var islandSizePrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var themePrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -180,6 +190,8 @@ class DynamicIslandOverlayService : AccessibilityService() {
         super.onServiceConnected()
         windowManager = getSystemService(WindowManager::class.java)
         createOverlay()
+        mainHandler.removeCallbacks(dashboardClockTicker)
+        mainHandler.post(dashboardClockTicker)
         val themePrefs = getSharedPreferences("vision_theme", MODE_PRIVATE)
         themePrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> mainHandler.post { applyIslandTheme() } }
             .also { themePrefs.registerOnSharedPreferenceChangeListener(it) }
@@ -949,6 +961,14 @@ class DynamicIslandOverlayService : AccessibilityService() {
         else -> "🌡"
     }
 
+    private fun updateDashboardClock() {
+        val now = java.util.Date()
+        dashboardClockView?.text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        dashboardDateView?.text = LocalDate.now().format(
+            DateTimeFormatter.ofPattern("EEEE, dd MMM", Locale.getDefault())
+        )
+    }
+
     private fun buildDashboardPage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -971,6 +991,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             layoutParams = LinearLayout.LayoutParams(0, dp(28), 1f)
         }
+        dashboardDateView = date
         val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val batteryLevel = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val batteryScale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -1023,6 +1044,7 @@ class DynamicIslandOverlayService : AccessibilityService() {
             includeFontPadding = false
             setPadding(0, dp(1), 0, 0)
         }
+        dashboardClockView = clock
         val memory = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
         val ram = TextView(this).apply {
@@ -2370,6 +2392,9 @@ class DynamicIslandOverlayService : AccessibilityService() {
         mainHandler.removeCallbacks(mediaProgressTicker)
         mainHandler.removeCallbacks(mediaSessionRetry)
         mainHandler.removeCallbacks(notificationTimerTicker)
+        mainHandler.removeCallbacks(dashboardClockTicker)
+        dashboardDateView = null
+        dashboardClockView = null
         weatherTimeout?.let(mainHandler::removeCallbacks)
         weatherLocationListener?.let { listener ->
             runCatching { (getSystemService(LOCATION_SERVICE) as? LocationManager)?.removeUpdates(listener) }

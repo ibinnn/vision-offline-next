@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexa</string>
+    <string name="nexa_accessibility_label">Nexa Dynamic Island (Posisi Kamera)</string>
+    <string name="nexa_accessibility_description">Hanya digunakan untuk menampilkan overlay Dynamic Island di dalam area status bar agar tepat sejajar di tengah kamera depan (termasuk pada POCO/HyperOS). Nexa tidak membaca isi layar, tidak merekam ketukan/teks, dan tidak mengakses data pribadi.</string>
+</resources>

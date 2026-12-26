@@ -1276,7 +1276,10 @@ class DynamicIslandOverlayService : AccessibilityService() {
     }
 
     private fun refreshDashboardTheme() {
-        glanceDashboard?.background = DashboardGlassDrawable(dp(32).toFloat(), dashboardSurfaceStyle())
+        val surfaceStyle = dashboardSurfaceStyle()
+        glanceDashboard?.background = DashboardGlassDrawable(dp(32).toFloat(), surfaceStyle)
+        glanceCalendar?.background = DashboardGlassDrawable(dp(30).toFloat(), surfaceStyle)
+        glanceWater?.background = DashboardGlassDrawable(dp(30).toFloat(), surfaceStyle)
         val page = glanceDashboard ?: return
         // Dashboard child order: top, hero, agenda, section label, shortcuts.
         // The shared page indicator is outside this page, below the swipe container.

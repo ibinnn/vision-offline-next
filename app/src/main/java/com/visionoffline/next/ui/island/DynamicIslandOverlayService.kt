@@ -417,10 +417,12 @@ class DynamicIslandOverlayService : AccessibilityService() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = DashboardGlassDrawable(dp(30).toFloat(), "nexa_glass")
             elevation = dp(10).toFloat()
-            // Keep the glass surface passive: only the notification body or
-            // app icon opens the source app, while empty panel space stays inert.
-            isClickable = false
-            isFocusable = false
+            // The notification card itself is an open target, not just its
+            // app icon or text. Child controls (reply/action buttons) keep their
+            // own click handlers and take precedence over this card-level action.
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openCurrentNotification() }
             visibility = View.GONE
         }
 

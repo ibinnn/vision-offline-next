@@ -12,9 +12,11 @@ Implementasi **Nexa** memisahkan layer tampilan menjadi dua surface yang berbagi
 2. **Overlay di Atas Aplikasi Lain (`ui/island/DynamicIslandOverlayService.kt` + `ui/island/OverlayViews.kt`)**
    - Memakai `View` native ringan dan Canvas custom (`ProgressRingView`, `EqualizerView`) dengan `LruCache` ikon aplikasi (`AppIconCache`) agar hemat baterai dan responsif.
    - **HyperOS-safe window management**:
-     - Posisi vertikal dihitung satu kali dari `DisplayCutout` (Android 11+, dengan fallback aman).
-     - Perubahan ukuran window (`updateViewLayout`) hanya terjadi satu kali saat pengguna mengetuk untuk beralih antara kapsul compact dan panel expanded — tidak pernah melakukan animasi *relayout* window per-frame.
-     - Menggunakan `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL | FLAG_LAYOUT_IN_SCREEN` (*Sentuhan Aman*).
+     - Menempatkan `TYPE_APPLICATION_OVERLAY` tepat di bawah status bar dan display cutout (tanpa `FLAG_LAYOUT_IN_SCREEN` / `FLAG_LAYOUT_NO_LIMITS`, serta mengatur `fitInsetsTypes = statusBars() | displayCutout()` di Android 11+) agar sentuhan tidak tertelan `TYPE_STATUS_BAR`.
+     - Ukuran window dicocokkan 1:1 dengan pill compact (`IDLE`/`TIMER`/`NOTIF`/`MEDIA`) maupun panel expanded (`DASHBOARD`/`STACKED`) sehingga area layar lain dan gestur tarik status bar tetap dapat disentuh.
+     - Perubahan ukuran window (`updateViewLayout`) hanya terjadi satu kali saat berpindah mode — tidak pernah melakukan animasi *relayout* window per-frame, dan teks jam/timer diperbarui *in-place* tanpa menghancurkan view saat pengguna menyentuh.
+     - Menggunakan `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL` (*Sentuhan Aman*), serta menambahkan `FLAG_WATCH_OUTSIDE_TOUCH` hanya saat panel expanded agar ketuk di luar menutup panel tanpa memblokir aplikasi lain.
+     - Mendukung ketuk tunggal (expand/collapse), tekan lama (*long press* + haptic untuk kontrol cepat), geser horizontal (pindah notifikasi / mode / tab panel), dan geser ke atas (tutup Dashboard).
    - **6 State Overlay**:
      - `IDLE`: kapsul gelap dengan ikon sparkle `ic_nexa_sparkle`.
      - `NOTIF`: ikon aplikasi + judul/subjudul 2 baris + badge jumlah pesan & chevron (`2 >`).

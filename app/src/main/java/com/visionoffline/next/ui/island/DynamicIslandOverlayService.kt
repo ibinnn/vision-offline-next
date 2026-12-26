@@ -2759,7 +2759,7 @@ private class MediaSpectrumView(context: android.content.Context) : View(context
     }
 }
 
-/** Lightweight circular download indicator drawn in the collapsed island. *//** Lightweight circular download indicator drawn in the collapsed island. */
+/** Lightweight circular download indicator drawn in the collapsed island. */
 private class DownloadProgressView(context: android.content.Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF414854.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.4f }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.4f; strokeCap = Paint.Cap.ROUND }
@@ -2861,10 +2861,27 @@ private class NexaMascotView(context: android.content.Context) : View(context) {
         canvas.scale(scale, scale)
         canvas.translate(0f, -breath * 1.4f)
 
+        // Breathing ambient halo makes the mascot feel alive without adding
+        // another animation surface or intercepting dashboard touch input.
         paint.style = Paint.Style.FILL
         paint.shader = auraShader
-        canvas.drawCircle(50f, 53f, 49f, paint)
+        paint.alpha = (168f + breath * 78f).toInt().coerceIn(0, 255)
+        canvas.drawCircle(50f, 53f, 49f + breath * 1.8f, paint)
         paint.shader = null
+        paint.alpha = 255
+
+        // A restrained orbit highlight adds visible motion while staying inside
+        // the mascot's own drawing bounds.
+        canvas.save()
+        canvas.rotate(phase * 360f, 50f, 53f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.9f
+        paint.color = 0x668FDFFF
+        paint.alpha = (72f + breath * 55f).toInt()
+        canvas.drawOval(RectF(7f, 19f, 93f, 87f), paint)
+        canvas.restore()
+        paint.style = Paint.Style.FILL
+        paint.alpha = 255
 
         paint.color = 0xFF29263F.toInt()
         canvas.drawPath(ears, paint)

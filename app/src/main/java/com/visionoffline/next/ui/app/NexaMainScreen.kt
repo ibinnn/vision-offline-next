@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.visionoffline.next.R
+import com.visionoffline.next.theme.IslandAppearance
+import com.visionoffline.next.theme.NexaPreferences
 import com.visionoffline.next.theme.NexaThemeSpec
 import com.visionoffline.next.theme.NexaThemes
 import com.visionoffline.next.ui.island.DynamicIslandHost
@@ -56,7 +58,9 @@ data class LauncherAppItem(val packageName: String, val label: String)
 @Composable
 fun NexaMainScreen(
     theme: NexaThemeSpec,
+    appearance: IslandAppearance,
     hasNotificationAccess: Boolean,
+    hasAccessibilityAccess: Boolean,
     notificationsEnabled: Boolean,
     canDrawOverlays: Boolean,
     overlayRequested: Boolean,
@@ -64,13 +68,23 @@ fun NexaMainScreen(
     hasCalendarPermission: Boolean,
     animationsEnabled: Boolean,
     showIdleIcon: Boolean,
+    tapToExpand: Boolean,
+    hideSensitiveOnLockScreen: Boolean,
+    offsetXDp: Int,
+    offsetYDp: Int,
     launcherApps: List<LauncherAppItem>,
     blockedPackages: Set<String>,
     onSelectTheme: (String) -> Unit,
+    onSelectAppearance: (IslandAppearance) -> Unit,
     onAnimationsChange: (Boolean) -> Unit,
     onShowIdleIconChange: (Boolean) -> Unit,
+    onTapToExpandChange: (Boolean) -> Unit,
+    onHideSensitiveOnLockScreenChange: (Boolean) -> Unit,
+    onOffsetXChange: (Int) -> Unit,
+    onOffsetYChange: (Int) -> Unit,
     onPackageBlockedChange: (LauncherAppItem, Boolean) -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onNotificationsEnabledChange: (Boolean) -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenDndSettings: () -> Unit,
@@ -78,7 +92,8 @@ fun NexaMainScreen(
     onStartOverlay: () -> Unit,
     onStopOverlay: () -> Unit,
     onOpenOverlayDashboard: () -> Unit,
-    onOpenOverlayStacked: () -> Unit
+    onOpenOverlayStacked: () -> Unit,
+    onStartQuickTimer: () -> Unit
 ) {
     val scrollState = rememberScrollState()
     var searchQuery by remember { mutableStateOf("") }
@@ -177,9 +192,80 @@ fun NexaMainScreen(
             // 2. Live Interactive Dynamic Island Preview Stage
             DynamicIslandHost(
                 theme = theme,
+                appearance = appearance,
                 animationsEnabled = animationsEnabled,
                 showIdleIcon = showIdleIcon
             )
+
+            // 2b. Mode Tampilan (Classic Island vs Nexa Glass)
+            GlassCard(theme = theme) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Mode Tampilan",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = appearance.label,
+                        color = theme.glow,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    IslandAppearance.entries.forEach { option ->
+                        val selected = option == appearance
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) {
+                                        Brush.horizontalGradient(listOf(theme.accentStart, theme.accentEnd))
+                                    } else {
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.08f),
+                                                Color.White.copy(alpha = 0.05f)
+                                            )
+                                        )
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selected) Color.White.copy(alpha = 0.5f) else theme.glassBorder.copy(alpha = 0.35f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectAppearance(option) }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = option.label,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                                Text(
+                                    text = if (option == IslandAppearance.CLASSIC_ISLAND) "Hitam murni ala iPhone" else "Glass & gradien Nexa",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 9.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             // 3. Overlay Controls Card
             GlassCard(theme = theme) {
@@ -197,8 +283,9 @@ fun NexaMainScreen(
                         )
                         Text(
                             text = when {
-                                !canDrawOverlays -> "Izin tampil di atas aplikasi lain diperlukan."
-                                overlayRequested -> "Aktif · ketuk pill di atas layar untuk membuka."
+                                !canDrawOverlays && !hasAccessibilityAccess -> "Aktifkan izin Aksesibilitas atau Overlay."
+                                hasAccessibilityAccess && overlayRequested -> "Aktif via Aksesibilitas · sejajar tengah kamera."
+                                overlayRequested -> "Aktif · aktifkan Aksesibilitas agar tepat di kamera."
                                 else -> "Siap dijalankan di atas aplikasi lain."
                             },
                             color = Color(0xFFBFCBFF),
@@ -207,20 +294,28 @@ fun NexaMainScreen(
                     }
                     StatusPill(
                         label = when {
-                            !canDrawOverlays -> "Butuh Izin"
+                            !canDrawOverlays && !hasAccessibilityAccess -> "Butuh Izin"
+                            overlayRequested && hasAccessibilityAccess -> "Kamera"
                             overlayRequested -> "Aktif"
                             else -> "Siap"
                         },
-                        positive = canDrawOverlays && overlayRequested,
+                        positive = overlayRequested && (canDrawOverlays || hasAccessibilityAccess),
                         theme = theme
                     )
                 }
 
                 Spacer(Modifier.height(12.dp))
 
-                if (!canDrawOverlays) {
+                if (!canDrawOverlays && !hasAccessibilityAccess) {
                     GradientButton(
-                        text = "Aktifkan Izin Overlay",
+                        text = "Aktifkan Izin Aksesibilitas (Disarankan)",
+                        theme = theme,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenAccessibilitySettings
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    GlassButton(
+                        text = "Atau Aktifkan Izin Overlay Biasa",
                         theme = theme,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onOpenOverlaySettings
@@ -241,18 +336,24 @@ fun NexaMainScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassButton(
-                            text = "Buka Dashboard",
+                            text = "Dashboard",
                             theme = theme,
                             modifier = Modifier.weight(1f),
                             onClick = onOpenOverlayDashboard
                         )
                         GlassButton(
-                            text = "Buka Notifikasi",
+                            text = "Notifikasi",
                             theme = theme,
                             modifier = Modifier.weight(1f),
                             onClick = onOpenOverlayStacked
+                        )
+                        GlassButton(
+                            text = "Timer 5m",
+                            theme = theme,
+                            modifier = Modifier.weight(1f),
+                            onClick = onStartQuickTimer
                         )
                     }
                 }
@@ -370,6 +471,19 @@ fun NexaMainScreen(
                 Spacer(Modifier.height(10.dp))
 
                 PermissionRow(
+                    title = "Izin Aksesibilitas (Posisi Kamera)",
+                    subtitle = if (hasAccessibilityAccess) {
+                        "Aktif · Dynamic Island tampil di status bar tepat di tengah kamera. Tidak membaca isi layar."
+                    } else {
+                        "Disarankan agar Island tidak turun di bawah status bar pada POCO/HyperOS. Tidak membaca isi layar."
+                    },
+                    actionText = if (hasAccessibilityAccess) "Kelola" else "Aktifkan",
+                    granted = hasAccessibilityAccess,
+                    theme = theme,
+                    onClick = onOpenAccessibilitySettings
+                )
+                GlassDivider()
+                PermissionRow(
                     title = "Akses Notifikasi",
                     subtitle = if (hasNotificationAccess) "Aktif · menerima notif, media, dan timer" else "Diperlukan agar Island menerima notifikasi",
                     actionText = if (hasNotificationAccess) "Kelola" else "Aktifkan",
@@ -397,6 +511,26 @@ fun NexaMainScreen(
                 )
                 GlassDivider()
                 ToggleRow(
+                    title = "Tap to Expand (Mode Nexa Lama)",
+                    subtitle = if (tapToExpand) {
+                        "Aktif · ketuk sekali memperbesar panel"
+                    } else {
+                        "Nonaktif (iOS default) · ketuk buka aplikasi, tekan lama perbesar"
+                    },
+                    checked = tapToExpand,
+                    theme = theme,
+                    onCheckedChange = onTapToExpandChange
+                )
+                GlassDivider()
+                ToggleRow(
+                    title = "Sembunyikan Isi di Layar Kunci",
+                    subtitle = "Samarkan notifikasi sensitif saat perangkat terkunci",
+                    checked = hideSensitiveOnLockScreen,
+                    theme = theme,
+                    onCheckedChange = onHideSensitiveOnLockScreenChange
+                )
+                GlassDivider()
+                ToggleRow(
                     title = "Tampilkan Notifikasi",
                     subtitle = "Sakelar global notifikasi di Dynamic Island",
                     checked = notificationsEnabled,
@@ -406,7 +540,7 @@ fun NexaMainScreen(
                 GlassDivider()
                 ToggleRow(
                     title = "Efek Animasi Halus",
-                    subtitle = "Transisi pill & visualizer equalizer musik",
+                    subtitle = "Transisi spring & visualizer aktivitas musik",
                     checked = animationsEnabled,
                     theme = theme,
                     onCheckedChange = onAnimationsChange
@@ -414,10 +548,28 @@ fun NexaMainScreen(
                 GlassDivider()
                 ToggleRow(
                     title = "Ikon Sparkle di Idle State",
-                    subtitle = "Tampilkan logo Nexa di kapsul saat standby",
+                    subtitle = "Hanya aktif pada mode Nexa Glass saat standby",
                     checked = showIdleIcon,
                     theme = theme,
                     onCheckedChange = onShowIdleIconChange
+                )
+                GlassDivider()
+                OffsetStepperRow(
+                    title = "Kalibrasi Posisi Vertikal (Y)",
+                    valueDp = offsetYDp,
+                    theme = theme,
+                    onDecrement = { onOffsetYChange((offsetYDp - 1).coerceAtLeast(NexaPreferences.MIN_OFFSET_Y_DP)) },
+                    onIncrement = { onOffsetYChange((offsetYDp + 1).coerceAtMost(NexaPreferences.MAX_OFFSET_Y_DP)) },
+                    onReset = { onOffsetYChange(0) }
+                )
+                GlassDivider()
+                OffsetStepperRow(
+                    title = "Kalibrasi Posisi Horizontal (X)",
+                    valueDp = offsetXDp,
+                    theme = theme,
+                    onDecrement = { onOffsetXChange((offsetXDp - 2).coerceAtLeast(NexaPreferences.MIN_OFFSET_X_DP)) },
+                    onIncrement = { onOffsetXChange((offsetXDp + 2).coerceAtMost(NexaPreferences.MAX_OFFSET_X_DP)) },
+                    onReset = { onOffsetXChange(0) }
                 )
             }
 
@@ -720,6 +872,60 @@ private fun ToggleRow(
             onCheckedChange = onCheckedChange,
             colors = nexaSwitchColors(theme)
         )
+    }
+}
+
+@Composable
+private fun OffsetStepperRow(
+    title: String,
+    valueDp: Int,
+    theme: NexaThemeSpec,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    onReset: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(text = title, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = if (valueDp == 0) "Otomatis dari kamera (0 dp)" else "Offset: ${if (valueDp > 0) "+" else ""}${valueDp} dp",
+                color = Color(0xFFBFCBFF),
+                fontSize = 10.sp
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StepperChip(label = "−", theme = theme, onClick = onDecrement)
+            if (valueDp != 0) {
+                StepperChip(label = "0", theme = theme, onClick = onReset)
+            }
+            StepperChip(label = "+", theme = theme, onClick = onIncrement)
+        }
+    }
+}
+
+@Composable
+private fun StepperChip(
+    label: String,
+    theme: NexaThemeSpec,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 32.dp, height = 28.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, theme.glassBorder.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -17,10 +17,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.visionoffline.next.accessibility.NexaAccessibilityService
 import com.visionoffline.next.dashboard.CalendarHelper
 import com.visionoffline.next.dashboard.QuickTileHelper
 import com.visionoffline.next.notification.NotificationPreferences
 import com.visionoffline.next.notification.VisionNotificationListener
+import com.visionoffline.next.theme.IslandAppearance
 import com.visionoffline.next.theme.NexaPreferences
 import com.visionoffline.next.theme.NexaThemes
 import com.visionoffline.next.ui.app.LauncherAppItem
@@ -29,14 +31,20 @@ import com.visionoffline.next.ui.island.DynamicIslandOverlayService
 
 class MainActivity : ComponentActivity() {
     private var hasNotificationAccess by mutableStateOf(false)
+    private var hasAccessibilityAccess by mutableStateOf(false)
     private var notificationsEnabled by mutableStateOf(true)
     private var canDrawOverlays by mutableStateOf(false)
     private var overlayRequested by mutableStateOf(false)
     private var hasDndAccess by mutableStateOf(false)
     private var hasCalendarPermission by mutableStateOf(false)
     private var themeId by mutableStateOf(NexaThemes.AuroraBlue.id)
+    private var appearance by mutableStateOf(IslandAppearance.CLASSIC_ISLAND)
     private var animationsEnabled by mutableStateOf(true)
     private var showIdleIcon by mutableStateOf(true)
+    private var tapToExpand by mutableStateOf(false)
+    private var hideSensitiveOnLockScreen by mutableStateOf(true)
+    private var offsetXDp by mutableStateOf(0)
+    private var offsetYDp by mutableStateOf(0)
     private var launcherApps by mutableStateOf(emptyList<LauncherAppItem>())
     private var blockedPackages by mutableStateOf(emptySet<String>())
 
@@ -64,7 +72,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 NexaMainScreen(
                     theme = activeTheme,
+                    appearance = appearance,
                     hasNotificationAccess = hasNotificationAccess,
+                    hasAccessibilityAccess = hasAccessibilityAccess,
                     notificationsEnabled = notificationsEnabled,
                     canDrawOverlays = canDrawOverlays,
                     overlayRequested = overlayRequested,
@@ -72,11 +82,19 @@ class MainActivity : ComponentActivity() {
                     hasCalendarPermission = hasCalendarPermission,
                     animationsEnabled = animationsEnabled,
                     showIdleIcon = showIdleIcon,
+                    tapToExpand = tapToExpand,
+                    hideSensitiveOnLockScreen = hideSensitiveOnLockScreen,
+                    offsetXDp = offsetXDp,
+                    offsetYDp = offsetYDp,
                     launcherApps = launcherApps,
                     blockedPackages = blockedPackages,
                     onSelectTheme = { id ->
                         NexaPreferences.setThemeId(this, id)
                         themeId = id
+                    },
+                    onSelectAppearance = { selected ->
+                        NexaPreferences.setAppearance(this, selected)
+                        appearance = selected
                     },
                     onAnimationsChange = { enabled ->
                         NexaPreferences.setAnimationsEnabled(this, enabled)
@@ -86,6 +104,22 @@ class MainActivity : ComponentActivity() {
                         NexaPreferences.setShowIdleIcon(this, show)
                         showIdleIcon = show
                     },
+                    onTapToExpandChange = { enabled ->
+                        NexaPreferences.setTapToExpand(this, enabled)
+                        tapToExpand = enabled
+                    },
+                    onHideSensitiveOnLockScreenChange = { enabled ->
+                        NexaPreferences.setHideSensitiveOnLockScreen(this, enabled)
+                        hideSensitiveOnLockScreen = enabled
+                    },
+                    onOffsetXChange = { dp ->
+                        NexaPreferences.setOffsetXDp(this, dp)
+                        offsetXDp = NexaPreferences.getOffsetXDp(this)
+                    },
+                    onOffsetYChange = { dp ->
+                        NexaPreferences.setOffsetYDp(this, dp)
+                        offsetYDp = NexaPreferences.getOffsetYDp(this)
+                    },
                     onPackageBlockedChange = { app, blocked ->
                         NotificationPreferences.setPackageBlocked(this, app.packageName, blocked)
                         blockedPackages = if (blocked) blockedPackages + app.packageName
@@ -94,6 +128,11 @@ class MainActivity : ComponentActivity() {
                     onOpenNotificationSettings = {
                         runCatching {
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                    },
+                    onOpenAccessibilitySettings = {
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }
                     },
                     onNotificationsEnabledChange = { enabled ->
@@ -133,6 +172,19 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenOverlayStacked = {
                         sendOverlayAction(DynamicIslandOverlayService.ACTION_OPEN_STACKED)
+                    },
+                    onStartQuickTimer = {
+                        if (Settings.canDrawOverlays(this) || NexaAccessibilityService.isConnected()) {
+                            val intent = Intent(this, DynamicIslandOverlayService::class.java).apply {
+                                action = DynamicIslandOverlayService.ACTION_START_LOCAL_TIMER
+                                putExtra(DynamicIslandOverlayService.EXTRA_TIMER_DURATION_MS, 5 * 60_000L)
+                                putExtra(DynamicIslandOverlayService.EXTRA_TIMER_LABEL, "Focus Timer")
+                            }
+                            runCatching {
+                                startService(intent)
+                                overlayRequested = true
+                            }
+                        }
                     }
                 )
             }
@@ -145,7 +197,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendOverlayAction(action: String?) {
-        if (!Settings.canDrawOverlays(this)) return
+        if (!Settings.canDrawOverlays(this) && !NexaAccessibilityService.isConnected()) return
         val intent = Intent(this, DynamicIslandOverlayService::class.java).apply {
             if (action != null) this.action = action
         }
@@ -183,14 +235,20 @@ class MainActivity : ComponentActivity() {
         ).flattenToString()
 
         hasNotificationAccess = enabledListeners.split(':').any { it == expected }
+        hasAccessibilityAccess = NexaAccessibilityService.isAccessibilityEnabled(this)
         notificationsEnabled = NotificationPreferences.isEnabled(this)
         canDrawOverlays = Settings.canDrawOverlays(this)
         overlayRequested = NexaPreferences.isOverlayRunning(this)
         hasDndAccess = QuickTileHelper.hasDndAccess(this)
         hasCalendarPermission = CalendarHelper.hasPermission(this)
         themeId = NexaPreferences.getThemeId(this)
+        appearance = NexaPreferences.getAppearance(this)
         animationsEnabled = NexaPreferences.isAnimationsEnabled(this)
         showIdleIcon = NexaPreferences.isShowIdleIcon(this)
+        tapToExpand = NexaPreferences.isTapToExpand(this)
+        hideSensitiveOnLockScreen = NexaPreferences.isHideSensitiveOnLockScreen(this)
+        offsetXDp = NexaPreferences.getOffsetXDp(this)
+        offsetYDp = NexaPreferences.getOffsetYDp(this)
         blockedPackages = NotificationPreferences.blockedPackages(this)
         launcherApps = loadLauncherApps()
     }
